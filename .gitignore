@@ -1,0 +1,2 @@
+# House files hold the floor plan, photos and serial numbers. Never put one here.
+*.json

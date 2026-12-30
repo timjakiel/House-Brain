@@ -1,0 +1,178 @@
+'use strict';
+// House Brain. Everything about the house lives in this phone's storage (IndexedDB), never in these files.
+{
+const $=i=>document.getElementById(i);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(v==null||v===false)continue;if(n==='on')e.onclick=v;else if(n in e&&n!=='list'&&typeof v!=='string')e[n]=v;else if(n==='value')e.value=v;else e.setAttribute(n==='cls'?'class':n,v===true?'':v)}e.append(...k.flat().filter(x=>x!=null&&x!==false));return e};
+const svg=(d,s=22,fill)=>{const e=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const[k,v]of Object.entries({width:s,height:s,viewBox:'0 0 24 24',fill:fill?'currentColor':'none',stroke:fill?'none':'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))e.setAttribute(k,v);const p=document.createElementNS(e.namespaceURI,'path');p.setAttribute('d',d);e.append(p);return e};
+const I={find:'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.500 16.500L21 21',cam:'M3 8h4l2-3h6l2 3h4v11H3zM12 9.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 0 0 0-7',home:'M12 3L3 10.500V21h18V10.500z',stuff:'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9',log:'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',more:'M5 12h.01M12 12h.01M19 12h.01',back:'M15 5l-7 7 7 7',go:'M9 5l7 7-7 7'};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0'),iso=(d=new Date())=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const day=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)},nice=s=>day(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+const gap=s=>Math.round((day(s)-day(iso()))/864e5);
+// ---------- Storage ----------
+let dbp;const DB=()=>dbp||(dbp=new Promise((ok,no)=>{const r=indexedDB.open('house-brain',1);r.onupgradeneeded=()=>{r.result.createObjectStore('kv');r.result.createObjectStore('photos')};r.onsuccess=()=>{r.result.onclose=()=>dbp=null;ok(r.result)};r.onerror=()=>{dbp=null;no(r.error)}}));
+const tx=async(s,m,f)=>{const d=await DB();return new Promise((ok,no)=>{const t=d.transaction(s,m);const r=f(t);t.oncomplete=()=>ok(r&&'result'in r?r.result:undefined);t.onerror=t.onabort=()=>no(t.error)})};
+const getPhoto=id=>tx('photos','readonly',t=>t.objectStore('photos').get(id));
+let H=null;
+const save=async()=>{H.updated=Date.now();try{await tx('kv','readwrite',t=>t.objectStore('kv').put(H,'house'));return true}catch(e){toast('That didn’t save. Your phone may be out of space.');return false}};
+// Photos are kept as bytes and turned into picture addresses once each
+const urls=new Map();const pic=(id,cls,alt)=>{const i=el('img',{class:cls,alt:alt||''});const set=u=>i.src=u;if(urls.has(id))set(urls.get(id));else getPhoto(id).then(b=>{if(!b)return;const u=urls.get(id)||URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));urls.set(id,u);set(u)}).catch(()=>{});return i};
+const shrink=async f=>{const u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}finally{URL.revokeObjectURL(u)}const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=el('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));if(!b)throw 0;return b.arrayBuffer()};
+const addPhotos=async fs=>{const out=[];for(const f of fs){try{const b=await shrink(f),id='p'+uid();await tx('photos','readwrite',t=>t.objectStore('photos').put(b,id));out.push(id)}catch(e){toast('One of those photos didn’t load.')}}return out};
+const pick=()=>new Promise(r=>{const p=$('pick');p.value='';p.onchange=()=>r([...p.files]);p.oncancel=()=>r([]);p.click()});
+// ---------- Rooms ----------
+const YARD='yard',NONE='';
+const rooms=()=>M?M.rooms.map((r,i)=>({i:String(i),f:r.f,n:H.roomNames[i]||(r.n==='Unnamed room'?'Basement room':r.n)})):[];
+const roomName=i=>i===YARD?'Yard':(rooms().find(r=>r.i===i)||{n:'No room set'}).n;
+const roomAt=p=>{let best=1e9,size=0,k=0;M.rooms.forEach((r,i)=>{if(r.f!==p.f)return;const o=M.objs.find(q=>q.k==='floor'&&q.f===r.f&&q.n==='Floor - '+r.n);for(const b of o?o.b:[]){const d=Math.hypot(Math.max(b[0]-p.x,0,p.x-b[3]),Math.max(b[1]-p.y,0,p.y-b[4]));const s=(b[3]-b[0])*(b[4]-b[1]);if(d<best||d===best&&s<size){best=d;size=s;k=i}}});return String(k)};
+// ---------- Due dates ----------
+const dueIn=i=>!i.every?null:i.last?gap(iso(new Date(day(i.last).getFullYear(),day(i.last).getMonth(),day(i.last).getDate()+i.every))):-9999;
+const dueText=i=>{const d=dueIn(i);return d===-9999?'Tap Done when it’s changed':d<0?`${-d} day${d===-1?'':'s'} late`:d===0?'Due today':`Due in ${d} day${d===1?'':'s'}`};
+const upcoming=()=>H.items.filter(i=>i.every).sort((a,b)=>dueIn(a)-dueIn(b));
+const done=async i=>{const old=i.last,l={id:uid(),date:iso(),what:i.name+': done',cost:'',room:i.room,item:i.id};i.last=iso();H.log.unshift(l);if(await save()){render();toast(`${i.name} done. Next one ${nice(iso(new Date(Date.now()+i.every*864e5)))}`,async()=>{i.last=old;H.log=H.log.filter(q=>q!==l);await save();render()})}};
+// ---------- Search ----------
+const SAME=[['fridge','refrigerator','icebox'],['ac','air','conditioner','conditioning','cooling'],['furnace','heat','heater','heating','hvac'],['breaker','breakers','fuse','electrical','electric','power','panel'],['tv','television'],['washer','washing','laundry'],['stove','oven','range','cooktop'],['shutoff','shut','valve','off'],['hose','spigot','faucet','outside','outdoor'],['toilet','bathroom','bath'],['bedroom','master','guest'],['paint','color','colour'],['couch','sofa'],['micro','microwave'],['server','computer','pc']];
+const STOP=new Set('a an and are at did do does for how i in is it its my of on our size take takes the there to what whats when where wheres which who with'.split(' '));
+const words=q=>q.toLowerCase().replace(/[’']/g,'').split(/[^a-z0-9]+/).filter(w=>w&&!STOP.has(w));
+const score=(q,fields)=>{let s=0;for(const w of q){const alts=SAME.find(g=>g.includes(w))||[w];let b=0;fields.forEach(([t,k])=>{const ws=words(t);for(const x of ws){if(x===w)b=Math.max(b,3*k);else if(w.length>2&&x.startsWith(w))b=Math.max(b,2*k);else if(alts.includes(x))b=Math.max(b,1.5*k)}});if(!b)s-=2;s+=b}return s};
+const search=q=>{const w=words(q);if(!w.length)return[];const out=[];
+  for(const i of H.items){const s=score(w,[[i.name,3],[i.tags||'',2],[roomName(i.room),1],[i.note||'',1]]);if(s>0)out.push([s,rowItem(i)])}
+  for(const b of H.breakers){const s=score(w,[[b.label,2],['breaker '+b.n,1.5]]);if(s>0)out.push([s-.5,row(`Breaker ${b.n}`,b.label+(b.ok?'':' (a guess)'),()=>go('breakers',b.n))])}
+  for(const l of H.log){const s=score(w,[[l.what,1.5],[roomName(l.room),.5]]);if(s>0)out.push([s-1,row(l.what,nice(l.date),()=>go('entry',l.id))])}
+  const top=Math.max(0,...out.map(o=>o[0]));return out.filter(o=>o[0]>=top*.35).sort((a,b)=>b[0]-a[0]).slice(0,30).map(o=>o[1])};
+// ---------- Pieces ----------
+const row=(t,s,on,lead)=>el('button',{type:'button',cls:'row',on},lead,el('div',{},el('span',{},t),s?el('small',{},s):null),svg(I.go,18));
+const rowItem=i=>{const d=dueIn(i),s=roomName(i.room)+(d!=null&&d<8?' · '+dueText(i):i.note?' · '+i.note.replace(/\s+/g,' '):'');return row(i.name,s,()=>go('item',i.id),i.photos.length?pic(i.photos[0],'thumb'):i.oh?el('span',{cls:'dot'}):null)};
+const back=()=>el('button',{type:'button',cls:'back',on:()=>history.back()},svg(I.back,20),'Back');
+const field=(t,e)=>el('label',{},t,e);
+const roomPick=v=>{const s=el('select',{},el('option',{value:NONE},'Pick a room'),rooms().map(r=>el('option',{value:r.i},r.n+(r.f==='B'&&!/basement/i.test(r.n)?', basement':''))),el('option',{value:YARD},'Yard'));s.value=v||NONE;return s};
+const tel=n=>'tel:'+n.replace(/[^\d+]/g,'');
+let tt;const toast=(t,undo)=>{const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.style.padding=undo?'':'11px 16px';e.lastChild.onclick=()=>{e.hidden=true;undo()};e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,undo?7000:2600)};
+// ---------- Getting around ----------
+let view={n:'home',a:null},draft=null,placing=null,filter='All';
+const TABS=[['home','Home',I.home],['stuff','Stuff',I.stuff],['log','Fix-it Log',I.log],['more','More',I.more]];
+const go=(n,a=null,swap)=>{history[swap?'replaceState':'pushState']({n,a},'');show({n,a})};
+const show=v=>{if(!v||!v.n)v={n:'home',a:null};view=v;if(v.n!=='home'||!v.a||v.a.place==null)placing=null;if(v.n==='ohshit')$('toast').hidden=true;render();$('page').scrollTop=0};
+addEventListener('popstate',e=>show(e.state||{n:'home',a:null}));
+const tab=()=>['stuff','log','more'].includes(view.n)?view.n:({item:'stuff',edit:'stuff',entry:'log',numbers:'more',yard:'more'})[view.n]||(view.n==='home'?'home':'');
+const render=()=>{
+  if(!H){$('home').hidden=true;$('tabs').hidden=true;$('page').hidden=false;$('page').replaceChildren(welcome());return}
+  const home=view.n==='home';$('home').hidden=!home;$('page').hidden=home;$('tabs').hidden=!!placing||view.n==='edit';
+  $('tabs').replaceChildren(...TABS.map(([n,t,d])=>{const b=el('button',{type:'button',on:()=>go(n)},svg(d,24,n==='home'),t);if(tab()===n)b.setAttribute('aria-current','page');return b}));
+  if(home)panel();else $('page').replaceChildren(...[(PAGES[view.n]||PAGES.stuff)(view.a)].flat(Infinity).filter(Boolean));$('floors').hidden=home&&!!(view.a&&view.a.room!=null)};
+// ---------- Home ----------
+const panel=()=>{const a=view.a||{},P=$('panel');$('shit').hidden=!!placing;
+  if(placing){P.replaceChildren(el('h2',{},placing.pin?roomName(roomAt(placing.pin)):'Tap the spot on the house'),el('p',{cls:'dim'},placing.pin?'Tap again to move it.':'Spin or zoom first if you need to.'),el('div',{cls:'duo'},el('button',{type:'button',on:()=>history.back()},'Cancel'),el('button',{type:'button',cls:'main',disabled:!placing.pin,on:()=>{draft.pin=placing.pin;if(!draft.room)draft.room=roomAt(draft.pin);history.back()}},'Use this spot')));if(st.near)far();draw();return}
+  if(a.room!=null){const its=H.items.filter(i=>i.room===a.room);near(a.room);
+    P.replaceChildren(el('div',{cls:'top'},el('h2',{},roomName(a.room)),el('button',{type:'button',on:()=>go('home')},'Whole house')),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing saved in here yet.')),H.viewer?'':el('div',{cls:'duo'},el('button',{type:'button',cls:'main',on:()=>snap(a.room)},'Snap in here'),el('button',{type:'button',on:()=>go('room',a.room)},'Rename room')));draw();return}
+  if(st.near)far();
+  const n=upcoming()[0],kids=[el('button',{type:'button',cls:'find',on:()=>{go('ask');$('q').focus()}},svg(I.find),'What filter does the furnace take?')];
+  if(!H.viewer)kids.push(el('button',{type:'button',cls:'main snap',on:()=>snap('')},svg(I.cam,26),'Snap & save'));
+  if(n)kids.push(el('div',{cls:'next'},el('div',{},el('small',{},'Coming up'),el('b',{},n.name),el('span',{cls:dueIn(n)<=0?'due':'dim'},H.viewer&&!n.last?'No date set yet':dueText(n))),H.viewer?null:el('button',{type:'button',cls:'ghost',on:()=>done(n)},'Done')));
+  P.replaceChildren(...kids);draw()};
+$('shit').onclick=()=>go('ohshit');
+// ---------- The 3D house ----------
+const floorBtn=()=>[...$('floors').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.v));
+const setFloor=v=>{st.v=v;st.near=null;floorBtn();build()};
+$('floors').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(!placing&&view.a){go('home')}setFloor(b.dataset.v)};
+const near=i=>{const r=M.rooms[i];if(!r||st.near===i)return;if(st.v!==r.f){st.v=r.f;floorBtn();build()}st.near=i;cam.t=[r.x,r.y,r.f==='F'?1:-6.8];cam.d=Math.min(cam.d,34);draw()};
+const far=()=>{st.near=null;cam.az=-.45;cam.el=.95;fit()};
+let roomEls=[],spots=[];const pins=new Map();
+const setModel=()=>{M=H&&H.model||null;for(const e of roomEls)e.remove();spots=M?M.rooms.map(r=>{const o=M.objs.find(q=>q.k==='floor'&&q.f===r.f&&q.n==='Floor - '+r.n),b=o&&o.b[0];return[[r.x,r.y],...(b?[[.5,.75],[.5,.25],[.75,.5],[.3,.5],[.7,.75],[.3,.75],[.7,.25],[.3,.25]].map(([u,v])=>[b[0]+(b[3]-b[0])*u,b[1]+(b[4]-b[1])*v]):[])]}):[];roomEls=M?M.rooms.map(()=>{const e=el('div',{cls:'lab'});$('labs').append(e);return e}):[];for(const e of pins.values())e.remove();pins.clear();$('stage').style.visibility=M?'':'hidden';if(M&&gl)build()};
+place=()=>{if(!H)return;const used=[],all=placing?(placing.pin?[{id:'new',name:draft.name||'Right here',oh:false,pin:placing.pin}]:[]):H.items.filter(i=>i.pin),ids=new Set(all.map(i=>i.id)),names=rooms();
+  for(const[id,e]of pins)if(!ids.has(id)){e.remove();pins.delete(id)}
+  const pr=i=>(st.near!=null&&i.room===st.near?4:0)+(dueIn(i)!=null&&dueIn(i)<=0?2:0)+(i.oh?1:0);
+  for(const l of [...all].sort((a,b)=>pr(b)-pr(a))){let e=pins.get(l.id);
+    if(!e){e=el('button',{type:'button',cls:'pin mini'},el('b'),el('s'),el('i'));$('labs').append(e);pins.set(l.id,e)}
+    e.onclick=()=>l.id!=='new'&&go('item',l.id);
+    if(e.firstChild.textContent!==l.name){e.firstChild.textContent=l.name;e.setAttribute('aria-label',l.name);e._w=0}
+    const on=st.v==='A'||l.pin.f===st.v;e.style.display=on?'':'none';if(!on)continue;e.classList.toggle('oh',!!l.oh);
+    const q=proj([l.pin.x,l.pin.y,l.pin.z+lift(l.pin.f)]),want=l.id==='new'||st.near!=null&&l.room===st.near;
+    if(want&&!e._w){e.classList.remove('mini');e._w=e.firstChild.offsetWidth}
+    const w=(e._w||0)/2+3,clash=!want||used.some(u=>Math.abs(u[0]-q[0])<u[2]+w&&Math.abs(u[1]-q[1]+29)<u[3]+18);
+    e.classList.toggle('mini',clash);if(!clash)used.push([q[0],q[1]-29,w,18]);used.push([q[0],q[1],10,10]);
+    e.style.zIndex=clash?1:2;e.style.transform=`translate(${q[0]}px,${q[1]+7}px) translate(-50%,-100%)`}
+  names.map((_,i)=>i).sort((a,b)=>M.rooms[b].a-M.rooms[a].a).forEach(i=>{const r=M.rooms[i],e=roomEls[i];if(e.textContent!==names[i].n)e.textContent=names[i].n;let on=(st.v==='A'||r.f===st.v)&&st.near==null;
+    if(on&&st.v==='A'&&r.f==='B'){const q=proj([r.x,r.y,-7.8]),h=hit(q[0],q[1]);on=!!h&&h[2]<LIFT-2}
+    if(on){const w=e.offsetWidth/2+2;let q=null;for(const[x,y]of spots[i]){const c=proj([x,y,r.z+lift(r.f)]);if(c[0]-w>2&&c[0]+w<W-2&&!used.some(u=>Math.abs(u[0]-c[0])<u[2]+w&&Math.abs(u[1]-c[1])<u[3]+12)){q=c;break}}on=!!q;if(on){used.push([q[0],q[1],w,12]);e.style.transform=`translate(${q[0]}px,${q[1]}px) translate(-50%,-50%)`}}
+    e.style.visibility=on?'visible':'hidden'})};
+tap=(x,y)=>{const h=hit(x,y,true);if(!h)return;const f=st.v==='A'?(h[2]>LIFT-2?'F':'B'):st.v,p={f,x:+h[0].toFixed(2),y:+h[1].toFixed(2),z:+(h[2]-lift(f)).toFixed(2)};
+  if(placing){placing.pin=p;panel();return}const r=roomAt(p);if(view.a&&view.a.room===r)return;go('home',{room:r},!!(view.a&&view.a.room!=null))};
+cv.addEventListener('webglcontextrestored',()=>{if(!draft)location.reload()});
+// ---------- Adding and editing ----------
+const blank=o=>({id:uid(),name:'',room:'',note:'',tags:'',oh:false,photos:[],pin:null,every:0,last:'',...o});
+const snap=room=>{pick().then(async fs=>{if(!fs.length)return;draft=blank({room});draft.isNew=true;go('edit');toast('Saving the photo');draft.photos=await addPhotos(fs);$('toast').hidden=true;if(view.n==='edit')render()})};
+const copy=i=>({...i,photos:[...i.photos],pin:i.pin&&{...i.pin}});
+const editPage=()=>{const d=draft;if(!d){return[el('div',{cls:'top'},back()),el('p',{},'That edit was closed.')]}
+  const T=(k,p,o={})=>{const e=el(o.area?'textarea':'input',{placeholder:p,autocomplete:'off',maxlength:o.max||120,rows:o.area?'4':null,type:o.area?null:o.type||'text',inputmode:o.mode});e.value=d[k]||'';e.oninput=()=>d[k]=e.value;return e};
+  const rm=roomPick(d.room);rm.onchange=()=>d.room=rm.value;
+  const oh=el('input',{type:'checkbox'});oh.checked=d.oh;oh.onchange=()=>d.oh=oh.checked;
+  const ev=el('select',{},[[0,'No reminder'],[30,'Every 30 days'],[60,'Every 2 months'],[90,'Every 3 months'],[180,'Every 6 months'],[365,'Once a year']].map(([v,t])=>el('option',{value:String(v)},t)));ev.value=String(d.every||0);const lastF=field('Last done',(()=>{const e=T('last','',{type:'date'});return e})());lastF.hidden=!d.every;ev.onchange=()=>{d.every=+ev.value;lastF.hidden=!d.every};
+  const err=el('p',{cls:'bad',role:'alert'});
+  const ok=async()=>{d.name=d.name.trim();d.note=d.note.trim();if(!d.name){err.textContent='Give it a name first.';return}const isNew=d.isNew;delete d.isNew;const at=H.items.findIndex(i=>i.id===d.id),old=at<0?null:H.items[at];if(old)H.items[at]=d;else H.items.unshift(d);if(await save()){if(old)for(const p of old.photos)if(!d.photos.includes(p))tx('photos','readwrite',t=>t.objectStore('photos').delete(p)).catch(()=>{});draft=null;toast('Saved '+d.name);if(isNew)go('item',d.id,true);else history.back()}else{if(old)H.items[at]=old;else H.items=H.items.filter(i=>i!==d);d.isNew=isNew}};
+  return[el('div',{cls:'top'},el('button',{type:'button',cls:'back',on:()=>{draft=null;history.back()}},'Cancel'),el('button',{type:'button',cls:'main',on:ok},'Save')),el('h1',{},d.isNew?'New thing':'Edit'),err,
+   el('div',{cls:'edits'},d.photos.map(p=>el('div',{},pic(p,'','Photo'),el('button',{type:'button','aria-label':'Remove photo',on:()=>{d.photos=d.photos.filter(q=>q!==p);render()}},'×'))),el('button',{type:'button',on:async()=>{const n=await addPhotos(await pick());if(draft===d){d.photos.push(...n);render()}}},'Add photo')),
+   field('What is it?',T('name','Fridge')),field('Where is it?',rm),
+   el('button',{type:'button',on:()=>{if(!M)return;placing={pin:d.pin};if(d.pin&&st.v!=='A'&&st.v!==d.pin.f){st.v=d.pin.f;floorBtn();build()}history.pushState({n:'home',a:{place:1}},'');view={n:'home',a:{place:1}};render()}},d.pin?'Move its pin on the house':'Pin it on the house'),
+   field('Notes',T('note','Model number, size, color, which way it turns',{area:1,max:2000})),field('Other words you might search for',T('tags','icebox, freezer, Whirlpool')),
+   el('label',{cls:'tick'},oh,'Emergency thing, show it on Oh Shit'),field('Remind me',ev),lastF]};
+const drop=i=>async()=>{const at=H.items.indexOf(i);H.items.splice(at,1);if(await save()){history.back();toast('Deleted '+i.name,async()=>{H.items.splice(at,0,i);await save();render()})}else H.items.splice(at,0,i)};
+// ---------- Pages ----------
+const PAGES={
+  ask:()=>{const out=el('div',{cls:'rows'}),q=el('input',{id:'q',type:'search',placeholder:'What filter does the furnace take?','aria-label':'Search the house',autocomplete:'off',enterkeyhint:'search'});q.value=view.q||'';const run=()=>{view.q=q.value;const r=search(q.value);out.replaceChildren(...(r.length?r:[el('p',{cls:'empty'},words(q.value).length?'Nothing saved matches that. Try one word, like “filter”.':'Try “filter”, “water shutoff” or “dryer breaker”.')]))};q.oninput=run;q.onkeydown=e=>{if(e.key==='Enter')q.blur()};run();return[el('div',{cls:'top'},back()),q,out]},
+  stuff:()=>{const rs=[...new Set(H.items.map(i=>i.room))],opts=['All','Emergency',...rooms().filter(r=>rs.includes(r.i)).map(r=>r.i),...(rs.includes(YARD)?[YARD]:[])];if(!opts.includes(filter))filter='All';const its=H.items.filter(i=>filter==='All'||(filter==='Emergency'?i.oh:i.room===filter)).sort((a,b)=>a.name.localeCompare(b.name));
+    return[el('div',{cls:'top'},el('h1',{},'Stuff'),H.viewer?null:el('button',{type:'button',cls:'main',on:()=>{draft=blank({});draft.isNew=true;go('edit')}},'Add')),el('div',{cls:'chips'},opts.map(o=>{const b=el('button',{type:'button',on:()=>{filter=o;render()}},o==='All'||o==='Emergency'?o:roomName(o));b.setAttribute('aria-pressed',o===filter);return b})),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing here yet.'))]},
+  item:id=>{const i=H.items.find(q=>q.id===id);if(!i)return[el('div',{cls:'top'},back()),el('p',{},'That one’s been deleted.')];const logs=H.log.filter(l=>l.item===id);
+    return[el('div',{cls:'top'},back(),H.viewer?null:el('button',{type:'button',on:()=>{draft=copy(i);go('edit')}},'Edit')),el('div',{},el('h1',{},i.name),el('p',{cls:'dim'},roomName(i.room)+(i.oh?' · Emergency':''))),i.photos.length?el('div',{cls:'photos'},i.photos.map(p=>pic(p,'',i.name))):null,i.note?el('p',{cls:'note'},i.note):el('p',{cls:'empty'},'No notes yet.'),
+     i.every?el('div',{cls:'next'},el('div',{},el('small',{},`Every ${i.every} days`+(i.last?', last done '+nice(i.last):'')),el('b',{cls:dueIn(i)<=0?'due':''},H.viewer&&!i.last?'No date set yet':dueText(i))),H.viewer?null:el('button',{type:'button',cls:'ghost',on:()=>done(i)},'Done')):null,
+     i.pin&&M?el('button',{type:'button',on:()=>{st.near=null;go('home',{room:i.room===YARD||!i.room?roomAt(i.pin):i.room})}},'Show it on the house'):null,/breaker panel/i.test(i.name)?el('button',{type:'button',on:()=>go('breakers')},'Open the breaker map'):null,
+     logs.length?el('div',{cls:'rows'},el('h2',{},'History'),logs.map(l=>row(l.what,nice(l.date),()=>go('entry',l.id)))):null,H.viewer?null:el('button',{type:'button',cls:'bad',on:drop(i)},'Delete')]},
+  edit:editPage,
+  ohshit:()=>{const gasNo=H.numbers.find(n=>/gas/i.test(n.name)),rank=i=>/whole|main/i.test(i.name)?0:/breaker/i.test(i.name)?1:/gas/i.test(i.name)?9:5,its=H.items.filter(i=>i.oh).sort((a,b)=>rank(a)-rank(b));
+    return[el('div',{cls:'top'},back()),el('h1',{},'Oh Shit'),el('section',{cls:'gas'},el('h2',{},'Smell gas? Get out now.'),el('p',{},'Don’t touch any switches. Once you’re outside and away from the house, call.'),el('div',{cls:'duo'},el('a',{cls:'btn',href:'tel:911'},'Call 911'),gasNo?el('a',{cls:'btn',href:tel(gasNo.num)},'Call gas co.'):null)),
+     its.map(i=>el('button',{type:'button',cls:'card',on:()=>/breaker panel/i.test(i.name)?go('breakers'):go('item',i.id)},i.photos.length?pic(i.photos[0],''):el('div',{cls:'none'},'No photo'),el('div',{},el('h2',{},i.name),el('p',{},i.note?i.note.split('\n')[0]:roomName(i.room))))),
+     el('h2',{},'Numbers'),el('div',{cls:'rows'},H.numbers.map(n=>el('a',{cls:'btn row',href:tel(n.num)},el('div',{},el('span',{},n.name),el('small',{},n.num+(n.note?' · '+n.note:''))),'Call')))]},
+  breakers:hot=>{const side=s=>H.breakers.filter(b=>b.side===s),L=side('L'),R=side('R'),cell=b=>b?el('button',{type:'button',cls:hot===b.n?'hit':'',on:()=>H.viewer?0:go('breaker',b.n)},el('b',{},b.n),b.label?b.label+(b.ok?'':' ?'):'No label'):el('span'),out=[];for(let k=0;k<Math.max(L.length,R.length);k++)out.push(cell(L[k]),cell(R[k]));const p=H.items.find(i=>/breaker panel/i.test(i.name));
+    return[el('div',{cls:'top'},back()),el('h1',{},'Breaker map'),el('p',{cls:'dim'},'Laid out like the panel. A ? means it’s a guess.'),el('button',{type:'button',cls:'shit',style:'border-radius:14px',on:()=>p&&go('item',p.id)},'MAIN, top switch: kills the whole house'),el('div',{cls:'brk'},out),el('p',{},'Tripped breaker: push it fully off, then on. If it trips again, leave it off.'),p&&p.photos.length?pic(p.photos[0],'','Breaker panel'):null].map(e=>{if(e&&e.tagName==='IMG')e.style.cssText='width:100%;border-radius:18px';return e})},
+  breaker:n=>{const b=H.breakers.find(q=>q.n===n);if(!b||H.viewer)return[back()];const t=el('input',{autocomplete:'off',maxlength:'80',placeholder:'What does it run?'});t.value=b.label;const k=el('input',{type:'checkbox'});k.checked=b.ok;return[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:async()=>{const o={...b};b.label=t.value.trim();b.ok=k.checked;if(await save())history.back();else Object.assign(b,o)}},'Save')),el('h1',{},'Breaker '+n),field('What it runs',t),el('label',{cls:'tick'},k,'I’m sure about this one')]},
+  log:()=>[el('div',{cls:'top'},el('h1',{},'Fix-it Log'),H.viewer?null:el('button',{type:'button',cls:'main',on:()=>go('entry','new')},'Add')),el('div',{cls:'rows'},H.log.length?[...H.log].sort((a,b)=>b.date.localeCompare(a.date)).map(l=>row(l.what,[nice(l.date),l.room?roomName(l.room):'',l.cost?'$'+l.cost:''].filter(Boolean).join(' · '),()=>go('entry',l.id))):el('p',{cls:'empty'},'Nothing fixed yet. Add repairs, what they cost and who did them, so you know when it was last done.'))],
+  entry:id=>{const isNew=id==='new',l=isNew?{id:uid(),date:iso(),what:'',cost:'',room:''}:H.log.find(q=>q.id===id);if(!l)return[back(),el('p',{},'That one’s been deleted.')];if(H.viewer)return[el('div',{cls:'top'},back()),el('h1',{},nice(l.date)),el('p',{cls:'note'},l.what),l.cost?el('p',{},'$'+l.cost):null];
+    const w=el('textarea',{rows:'4',maxlength:'1000',placeholder:'Replaced the back hose valve. Joe’s Plumbing did it.'}),d=el('input',{type:'date'}),c=el('input',{inputmode:'decimal',autocomplete:'off',maxlength:'10',placeholder:'0'}),r=roomPick(l.room),err=el('p',{cls:'bad',role:'alert'});w.value=l.what;d.value=l.date;c.value=l.cost;
+    return[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:async()=>{if(!w.value.trim()){err.textContent='Say what got done first.';return}const o={...l};Object.assign(l,{what:w.value.trim(),date:d.value||iso(),cost:c.value.replace(/[^\d.]/g,''),room:r.value});if(isNew)H.log.unshift(l);if(await save()){toast('Saved');history.back()}else{Object.assign(l,o);if(isNew)H.log.shift()}}},'Save')),el('h1',{},isNew?'What got fixed?':'Edit'),err,field('What happened',w),field('When',d),field('Cost in dollars',c),field('Where',r),isNew?null:el('button',{type:'button',cls:'bad',on:async()=>{const old=H.log;H.log=H.log.filter(q=>q!==l);if(await save()){history.back();toast('Deleted',async()=>{H.log=old;await save();render()})}else H.log=old}},'Delete')]},
+  more:()=>[el('h1',{},'More'),el('div',{cls:'rows'},row('Yard','Plants, tools, outside stuff',()=>go('yard')),row('Breaker map',H.breakers.length+' breakers',()=>go('breakers')),row('Emergency numbers',H.viewer?'':'Change or add numbers',()=>go('numbers'))),
+    H.viewer?el('p',{cls:'dim'},'This is a look-up copy from '+nice(iso(new Date(H.updated)))+'. To update it, open the newer file you were sent.'):el('div',{cls:'rows'},el('h2',{},'Copies'),row('Send a look-up copy','Everything, but she can’t change it',()=>send(true)),row('Back up everything',H.backed?'Last backup '+nice(H.backed):'Never backed up',()=>send(false))),
+    el('div',{cls:'rows'},row('Open a house file','Replaces what’s on this phone',()=>openFile()))],
+  yard:()=>{const its=H.items.filter(i=>i.room===YARD);return[el('div',{cls:'top'},back(),H.viewer?null:el('button',{type:'button',cls:'main',on:()=>{draft=blank({room:YARD});draft.isNew=true;go('edit')}},'Add')),el('h1',{},'Yard'),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing out here yet. Good spot for plants, mower parts and when you last fed the hydrangeas.'))]},
+  numbers:()=>H.viewer?PAGES.ohshit():[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:()=>go('number','new')},'Add')),el('h1',{},'Emergency numbers'),el('div',{cls:'rows'},H.numbers.map(n=>row(n.name,n.num+(n.note?' · '+n.note:''),()=>go('number',n.id))))],
+  number:id=>{const isNew=id==='new',n=isNew?{id:uid(),name:'',num:'',note:''}:H.numbers.find(q=>q.id===id);if(!n||H.viewer)return[back()];const f=['name','num','note'].map((k,i)=>{const e=el('input',{autocomplete:'off',maxlength:'80',type:i===1?'tel':'text',placeholder:['Plumber','716-555-0100','Open 24 hours'][i]});e.value=n[k];return e});return[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:async()=>{const o={...n};if(!f[0].value.trim()||!f[1].value.trim()){toast('It needs a name and a number.');return}['name','num','note'].forEach((k,i)=>n[k]=f[i].value.trim());if(isNew)H.numbers.push(n);if(await save())history.back();else{Object.assign(n,o);if(isNew)H.numbers.pop()}}},'Save')),el('h1',{},isNew?'New number':'Edit number'),field('Who',f[0]),field('Number',f[1]),field('Note',f[2]),isNew?null:el('button',{type:'button',cls:'bad',on:async()=>{const old=H.numbers;H.numbers=old.filter(q=>q!==n);if(await save())history.back();else H.numbers=old}},'Delete')]},
+  room:i=>{const t=el('input',{autocomplete:'off',maxlength:'30'});t.value=roomName(i);return[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:async()=>{const v=t.value.trim(),o=H.roomNames[i];if(!v)return;H.roomNames[i]=v;if(await save())history.back();else H.roomNames[i]=o}},'Save')),el('h1',{},'Rename room'),field('Room name',t)]}
+};
+// ---------- House files ----------
+const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(new Blob([b]))});
+const unb64=s=>{const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a.buffer};
+let ready=null;const send=viewer=>{const f=ready&&ready.viewer===viewer&&ready.at===H.updated?ready:null;if(f)return hand(f);toast('Packing it up');(async()=>{const photos={};for(const i of H.items)for(const p of i.photos){const b=await getPhoto(p);if(b)photos[p]=await b64(b)}const at=H.updated,file=new File([JSON.stringify({...H,viewer,photos})],`House Brain ${viewer?'copy':'backup'} ${iso()}.json`,{type:'application/json'});ready={viewer,at,file};hand(ready)})().catch(()=>toast('Couldn’t pack it up. Try again.'))};
+const hand=async f=>{let ok=false;if(navigator.canShare&&navigator.canShare({files:[f.file]})){try{await navigator.share({files:[f.file]});ok=true}catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'){toast('Ready. Tap it one more time to send.');return}}}
+  if(!ok){if(document.documentElement.dataset.preview){toast('Copies work once this is on your Home Screen.');return}const u=URL.createObjectURL(f.file),a=el('a',{href:u,download:f.file.name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)}
+  if(!f.viewer){const at=H.updated;H.backed=iso();await save();ready=null}$('toast').hidden=true;render()};
+const str=(v,n=3000)=>typeof v==='string'?v.slice(0,n):'',num=v=>Number.isFinite(v)?v:0,date=v=>/^\d{4}-\d\d-\d\d$/.test(v)?v:'';
+const load=async d=>{if(!d||d.app!=='house-brain'||!Array.isArray(d.items))throw new Error('no');const ph=d.photos&&typeof d.photos==='object'?d.photos:{};
+  const n={app:'house-brain',v:1,model:d.model&&Array.isArray(d.model.rooms)&&Array.isArray(d.model.objs)?d.model:null,roomNames:{},seed:num(d.seed),viewer:!!d.viewer,backed:date(d.backed),updated:num(d.updated)||Date.now(),
+    items:d.items.map(i=>({id:str(i.id,40)||uid(),name:str(i.name,120)||'No name',room:str(i.room,10),note:str(i.note),tags:str(i.tags,300),oh:!!i.oh,photos:(Array.isArray(i.photos)?i.photos:[]).filter(p=>typeof ph[p]==='string'),pin:i.pin&&['F','B'].includes(i.pin.f)?{f:i.pin.f,x:num(i.pin.x),y:num(i.pin.y),z:num(i.pin.z)}:null,every:num(i.every),last:date(i.last)})),
+    log:(d.log||[]).map(l=>({id:str(l.id,40)||uid(),date:date(l.date)||iso(),what:str(l.what),cost:str(l.cost,12),room:str(l.room,10),item:str(l.item,40)})),
+    breakers:(d.breakers||[]).map(b=>({n:str(b.n,8),side:b.side==='R'?'R':'L',label:str(b.label,80),ok:!!b.ok})),numbers:(d.numbers||[]).map(q=>({id:str(q.id,40)||uid(),name:str(q.name,80),num:str(q.num,40),note:str(q.note,120)}))};
+  for(const[k,v]of Object.entries(d.roomNames||{}))n.roomNames[k]=str(v,30);
+  const bytes=[];for(const i of n.items)for(const p of i.photos)bytes.push([p,unb64(ph[p])]);
+  await tx(['kv','photos'],'readwrite',t=>{const s=t.objectStore('photos');s.clear();for(const[p,b]of bytes)s.put(b,p);t.objectStore('kv').put(n,'house')});
+  for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();H=n;draft=null;ready=null;st.near=null;history.replaceState({n:'home',a:null},'');view={n:'home',a:null};render();setModel();render()};
+const openFile=()=>{const p=$('open');p.value='';p.onchange=async()=>{const f=p.files[0];if(!f)return;let d;try{d=JSON.parse(await f.text())}catch(e){toast('That isn’t a House Brain file.');return}
+  const run=async()=>{try{await load(d);toast('Your house is loaded.')}catch(e){toast(e.message==='no'?'That isn’t a House Brain file.':'It didn’t load. Your phone may be out of space.')}};
+  if(!H)return run();$('page').hidden=false;$('home').hidden=true;$('page').replaceChildren(el('h1',{},'Replace what’s on this phone?'),el('p',{},`This phone has ${H.items.length} things saved. The file has ${Array.isArray(d.items)?d.items.length:0}. Opening it swaps yours out for good, so back up first if you’re not sure.`),el('div',{cls:'duo'},el('button',{type:'button',on:render},'Keep mine'),el('button',{type:'button',cls:'main',on:run},'Replace it')))};p.click()};
+const welcome=()=>{const app=matchMedia('(display-mode: standalone)').matches||navigator.standalone;return el('div',{cls:'hero'},el('img',{src:'icon-192.png',alt:''}),el('h1',{},'House Brain'),app?el('p',{cls:'dim'},'Open the house file you were sent. It stays on this phone.'):el('p',{cls:'dim'},'First, add this to your Home Screen: tap Share, then Add to Home Screen. Then open it from there and load your house file.'),el('button',{type:'button',cls:app?'main':'ghost',on:openFile},'Open a house file'))};
+// ---------- Start ----------
+(async()=>{history.replaceState({n:'home',a:null},'');
+  try{H=await tx('kv','readonly',t=>t.objectStore('kv').get('house'))||null}catch(e){}
+  if(document.documentElement.dataset.preview){try{const d=await(await fetch('house.json',{cache:'no-store'})).json();if(!H||H.seed!==d.seed){await load(d);return}}catch(e){}}
+  render();setModel();if(H)render();
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  if('serviceWorker'in navigator&&!document.documentElement.dataset.preview)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+}

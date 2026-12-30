@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>House Brain</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0a">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="House Brain">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head><body>
+<div id="app">
+<main id="home">
+<header><h1>House Brain</h1><button class="shit" id="shit">Oh Shit</button></header>
+<div id="stage"><canvas id="c" tabindex="0" aria-label="3D model of the house. Arrow keys turn it, plus and minus zoom."></canvas><div id="labs"></div><div id="floors"><button data-v="F" aria-pressed="true">Main</button><button data-v="B" aria-pressed="false">Basement</button><button data-v="A" aria-pressed="false">Both</button></div></div>
+<section id="panel"></section>
+</main>
+<main id="page" hidden></main>
+<nav id="tabs"></nav>
+</div>
+<div id="toast" role="status" hidden><span></span><button type="button">Undo</button></div>
+<input type="file" id="pick" accept="image/*" multiple hidden><input type="file" id="open" hidden>
+<script src="house3d.js"></script><script src="app.js"></script>
+</body></html>
