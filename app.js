@@ -1,5 +1,5 @@
 'use strict';
-const VERSION=8;
+const VERSION=9;
 // House Brain. Everything about the house lives in this phone's storage (IndexedDB), never in these files.
 {
 const $=i=>document.getElementById(i);
@@ -195,6 +195,7 @@ const addOn=async d=>{const old=JSON.stringify(H);let n=0;for(const a of Array.i
   // Things to bring back, only if they're missing
   const ph=d.photos&&typeof d.photos==='object'?d.photos:{},add=(Array.isArray(d.restore)?d.restore:[]).map(i=>clean(i,ph)).filter(i=>!H.items.some(q=>q.id===i.id||q.name.toLowerCase()===i.name.toLowerCase()));
   if(add.length){try{await tx('photos','readwrite',t=>{for(const i of add)for(const p of i.photos)t.objectStore('photos').put(unb64(ph[p]),p)})}catch(e){H=JSON.parse(old);toast('It didn’t load. Your phone may be out of space.');return}H.items=[...add,...H.items];H.trash=(H.trash||[]).filter(t=>!add.some(i=>i.id===t.item.id))}
+  relink();
   if(await save()){render();toast(add.length?'Added '+add.map(i=>i.name).join(', '):d.restore?'Nothing was missing.':n?`Added manuals to ${n} thing${n===1?'':'s'}.`:'Nothing in there matched your house.')}else H=JSON.parse(old)};
 const load=async d=>{if(!d||d.app!=='house-brain'||!Array.isArray(d.items))throw new Error('no');const ph=d.photos&&typeof d.photos==='object'?d.photos:{};
   const n={app:'house-brain',v:1,model:d.model&&Array.isArray(d.model.rooms)&&Array.isArray(d.model.objs)?d.model:null,roomNames:{},seed:num(d.seed),viewer:!!d.viewer,backed:date(d.backed),updated:num(d.updated)||Date.now(),
@@ -212,7 +213,11 @@ const openFile=()=>{const p=$('open');p.value='';p.onchange=async()=>{const f=p.
 const welcome=()=>{const app=matchMedia('(display-mode: standalone)').matches||navigator.standalone;return el('div',{cls:'hero'},el('img',{src:'icon-192.png',alt:''}),el('h1',{},'House Brain'),app?el('p',{cls:'dim'},'Open the house file you were sent. It stays on this phone.'):el('p',{cls:'dim'},'First, add this to your Home Screen: tap Share, then Add to Home Screen. Then open it from there and load your house file.'),el('button',{type:'button',cls:app?'main':'ghost',on:openFile},'Open a house file'))};
 // ---------- Start ----------
 // Version 6 tucks the furnace filter under the furnace, once. After that it stays wherever you put it.
-const tidy=()=>{if(!H)return;const f=H.items.find(i=>/^furnace filter$/i.test(i.name)&&i.part===undefined),p=f&&H.items.find(i=>/^furnace$/i.test(i.name)&&!i.part);if(p){f.part=p.id;save()}};
+const tidy=()=>{if(!H)return;const f=H.items.find(i=>/^furnace filter$/i.test(i.name)&&i.part===undefined),p=f&&H.items.find(i=>/^furnace$/i.test(i.name)&&!i.part);let ch=false;if(p){f.part=p.id;ch=true}
+  // Version 9: plainer name, and hook laundry reminders to a washer or dryer that was already saved
+  for(const i of H.items)if(i.id==='hbtubclean1'&&i.name==='Tub clean'){i.name='Clean the washer';ch=true}
+  if(relink())ch=true;if(ch)save()};
+const relink=()=>{let n=0;for(const[id,name]of[['hbwasher1','washer'],['hbdryer1','dryer']]){if(H.items.some(i=>i.id===id))continue;const m=H.items.find(i=>i.name.trim().toLowerCase()===name&&!i.part);if(m)for(const i of H.items)if(i.part===id){i.part=m.id;i.room=m.room;n++}}return n};
 (async()=>{history.replaceState({n:'home',a:null},'');
   try{H=await tx('kv','readonly',t=>t.objectStore('kv').get('house'))||null}catch(e){}
   if(document.documentElement.dataset.preview){try{const d=await(await fetch('house.json',{cache:'no-store'})).json();if(!H||H.seed!==d.seed){await load(d);return}}catch(e){}}

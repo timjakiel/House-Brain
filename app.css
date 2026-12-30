@@ -100,3 +100,5 @@ input::placeholder,textarea::placeholder{color:#a19c93}
 .colors button::before{content:'';width:28px;height:28px;border-radius:50%;background:var(--p)}.colors button[aria-pressed=true]::before{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
 .soon{display:block;flex:1;min-width:0;min-height:0;padding:0;background:none;text-align:left;border-radius:8px;color:inherit}.soon small{display:block}.soon small em{font-style:normal;color:var(--gold);margin-left:10px}.soon b,.soon span{display:block}
 .rows>.next{padding:14px 4px;border-bottom:1px solid var(--btn)}
+/* iPhone Home Screen apps report a short page, which left a gap under the tabs */
+@media (display-mode:standalone){html,body{height:100vh;overflow:hidden}}
