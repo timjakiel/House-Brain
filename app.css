@@ -62,6 +62,7 @@ input::placeholder,textarea::placeholder{color:#a19c93}
 .edits div button{position:absolute;top:-8px;right:-8px;min-height:34px;width:34px;padding:0;border-radius:50%;background:#fff;color:#000}
 .edits>button{width:92px;height:92px;font-size:14px;padding:6px}
 .note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.5}
+.guide{background:var(--panel);border-radius:18px;padding:0 16px}.guide summary{font-weight:700;min-height:54px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;color:var(--gold);list-style:none}.guide summary::-webkit-details-marker{display:none}.guide summary::after{content:'Show';font-size:14px;color:var(--dim)}.guide[open] summary::after{content:'Hide'}.guide p{padding-bottom:16px;font-size:16px}
 .duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .gas{background:var(--red);color:#1a0504;border-radius:22px;padding:20px;display:grid;gap:10px}
 .gas h2{font-size:25px}.gas .btn{background:#1a0504;color:#fff;min-height:54px}
