@@ -1,5 +1,5 @@
 'use strict';
-const VERSION=9;
+const VERSION=10;
 // House Brain. Everything about the house lives in this phone's storage (IndexedDB), never in these files.
 {
 const $=i=>document.getElementById(i);
@@ -191,12 +191,22 @@ const str=(v,n=3000)=>typeof v==='string'?v.slice(0,n):'',num=v=>Number.isFinite
 const links=a=>(Array.isArray(a)?a:[]).filter(l=>l&&/^https:\/\//.test(l.u)).slice(0,6).map(l=>({t:str(l.t,80)||'Manual',u:l.u.slice(0,600)}));
 const clean=(i,ph)=>({id:str(i.id,40)||uid(),name:str(i.name,120)||'No name',room:str(i.room,10),note:str(i.note),tags:str(i.tags,300),guide:str(i.guide,6000),part:i.part===undefined?undefined:str(i.part,40),color:Object.hasOwn(COLORS,i.color)?i.color:'',links:links(i.links),oh:!!i.oh,photos:(Array.isArray(i.photos)?i.photos:[]).filter(p=>typeof ph[p]==='string'),pin:i.pin&&['F','B'].includes(i.pin.f)?{f:i.pin.f,x:num(i.pin.x),y:num(i.pin.y),z:num(i.pin.z)}:null,every:num(i.every),last:date(i.last)});
 // An add-on file only adds to what's on the phone: manuals for things already saved, and new things
-const addOn=async d=>{const old=JSON.stringify(H);let n=0;for(const a of Array.isArray(d.items)?d.items:[]){const i=H.items.find(q=>q.id===a.id)||H.items.find(q=>q.name.toLowerCase()===str(a.name,120).toLowerCase());if(!i)continue;if(a.guide)i.guide=str(a.guide,6000);const have=i.links||[];i.links=[...have,...links(a.links).filter(l=>!have.some(q=>q.u===l.u))];n++}
-  // Things to bring back, only if they're missing
-  const ph=d.photos&&typeof d.photos==='object'?d.photos:{},add=(Array.isArray(d.restore)?d.restore:[]).map(i=>clean(i,ph)).filter(i=>!H.items.some(q=>q.id===i.id||q.name.toLowerCase()===i.name.toLowerCase()));
-  if(add.length){try{await tx('photos','readwrite',t=>{for(const i of add)for(const p of i.photos)t.objectStore('photos').put(unb64(ph[p]),p)})}catch(e){H=JSON.parse(old);toast('It didn’t load. Your phone may be out of space.');return}H.items=[...add,...H.items];H.trash=(H.trash||[]).filter(t=>!add.some(i=>i.id===t.item.id))}
-  relink();
-  if(await save()){render();toast(add.length?'Added '+add.map(i=>i.name).join(', '):d.restore?'Nothing was missing.':n?`Added manuals to ${n} thing${n===1?'':'s'}.`:'Nothing in there matched your house.')}else H=JSON.parse(old)};
+const addOn=async d=>{const old=JSON.stringify(H),ph=d.photos&&typeof d.photos==='object'?d.photos:{},did=[],same={},put=new Set();
+  const low=t=>t.trim().toLowerCase(),find=a=>H.items.find(q=>q.id===a.id)||H.items.find(q=>low(q.name)===low(str(a.name,120)))||(a.like?H.items.find(q=>!q.part&&low(q.name).includes(a.like)&&!(a.not&&low(q.name).includes(a.not))):null);
+  for(const a of Array.isArray(d.items)?d.items:[]){const i=find(a),was=i&&JSON.stringify(i);if(!i)continue;same[a.id]=i;if(a.guide)i.guide=str(a.guide,6000);const have=i.links||[];i.links=[...have,...links(a.links).filter(l=>!have.some(q=>q.u===l.u))];
+    // Notes and dots only fill in what's missing. Pictures go first and keep any already there.
+    if(a.note&&!(a.key?i.note.includes(a.key):i.note))i.note=str((i.note?i.note+'\n':'')+a.note);if(a.tags&&!i.tags)i.tags=str(a.tags,300);
+    if(a.pin&&!i.pin)i.pin=clean(a,ph).pin;
+    const ps=(Array.isArray(a.photos)?a.photos:[]).filter(p=>typeof ph[p]==='string');ps.forEach(p=>put.add(p));i.photos=[...ps,...i.photos.filter(p=>!ps.includes(p))];
+    if(JSON.stringify(i)!==was)did.push(i.name)}
+  // New things, only if they're missing
+  const add=(Array.isArray(d.restore)?d.restore:[]).map(i=>clean(i,ph)).filter(i=>!same[i.id]&&!H.items.some(q=>q.id===i.id||low(q.name)===low(i.name)));
+  for(const i of add){for(const p of i.photos)put.add(p);if(same[i.part]){i.room=same[i.part].room;i.part=same[i.part].id}}
+  for(const i of H.items)if(same[i.part]&&same[i.part].id!==i.part)i.part=same[i.part].id;
+  if(put.size){try{await tx('photos','readwrite',t=>{for(const p of put)t.objectStore('photos').put(unb64(ph[p]),p)})}catch(e){H=JSON.parse(old);toast('It didn’t load. Your phone may be out of space.');return}}
+  H.items=[...add,...H.items];H.trash=(H.trash||[]).filter(t=>!add.some(i=>i.id===t.item.id));relink();
+  const all=[...did,...add.map(i=>i.name)];
+  if(await save()){render();toast(all.length?'Updated '+all.join(', '):'You already have everything in that file.')}else H=JSON.parse(old)};
 const load=async d=>{if(!d||d.app!=='house-brain'||!Array.isArray(d.items))throw new Error('no');const ph=d.photos&&typeof d.photos==='object'?d.photos:{};
   const n={app:'house-brain',v:1,model:d.model&&Array.isArray(d.model.rooms)&&Array.isArray(d.model.objs)?d.model:null,roomNames:{},seed:num(d.seed),viewer:!!d.viewer,backed:date(d.backed),updated:num(d.updated)||Date.now(),
     items:d.items.map(i=>clean(i,ph)),trash:(Array.isArray(d.trash)?d.trash:[]).filter(t=>t&&t.item).slice(0,30).map(t=>({at:date(t.at)||iso(),item:clean(t.item,ph)})),
