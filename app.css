@@ -22,10 +22,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #labs{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .lab{position:absolute;left:0;top:0;font-size:13px;line-height:1.15;color:#e4dfd5;background:#0b0b0ab8;border-radius:6px;padding:3px 7px;white-space:nowrap}
 .pin{position:absolute;left:0;top:0;min-height:0;padding:12px 12px 0;background:none;flex-direction:column;gap:0;pointer-events:auto;font-size:14px}
-.pin b{font-weight:700;background:var(--gold);color:var(--on);border-radius:9px;padding:6px 10px;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
-.pin s{width:2px;height:10px;background:var(--gold)}
-.pin i{width:14px;height:14px;border-radius:50%;background:var(--gold);border:3px solid var(--on);box-shadow:0 0 0 2px var(--gold)}
-.pin.oh b,.pin.oh i,.pin.oh s{background:var(--red)}.pin.oh i{box-shadow:0 0 0 2px var(--red)}
+.pin b{font-weight:700;background:var(--p,var(--gold));color:var(--on);border-radius:9px;padding:6px 10px;white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.pin s{width:2px;height:10px;background:var(--p,var(--gold))}
+.pin i{width:14px;height:14px;border-radius:50%;background:var(--p,var(--gold));border:3px solid var(--on);box-shadow:0 0 0 2px var(--p,var(--gold))}
 .pin.mini b,.pin.mini s{display:none}
 #floors{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px;pointer-events:none}
 #floors button{pointer-events:auto;min-height:44px;font-size:14px;border-radius:22px;padding:0 16px;background:#1d1c1bd9}
@@ -95,3 +94,7 @@ input::placeholder,textarea::placeholder{color:#a19c93}
 #panel{overscroll-behavior:contain}
 .tuck #panel{display:none}.tuck #grab{min-height:46px;flex-direction:column;gap:5px}.tuck #grab span{display:block}
 .parts{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.parts .row{border-bottom:0}.up{justify-self:start;color:var(--gold)}
+#adddot{position:absolute;left:10px;top:8px;min-height:44px;border-radius:22px;padding:0 16px;font-size:14px;background:#1d1c1bd9;gap:10px}#adddot[hidden]{display:none}
+#adddot i{width:12px;height:12px;border-radius:50%;background:var(--gold);border:2px solid var(--on);box-shadow:0 0 0 2px var(--gold)}
+.field{display:grid;gap:8px;color:var(--dim);font-size:15px}.colors{display:flex;flex-wrap:wrap;gap:4px;margin-left:-8px}.colors button{width:48px;min-height:48px;padding:0;background:none}
+.colors button::before{content:'';width:28px;height:28px;border-radius:50%;background:var(--p)}.colors button[aria-pressed=true]::before{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
