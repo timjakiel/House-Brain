@@ -81,3 +81,5 @@ input::placeholder,textarea::placeholder{color:#a19c93}
 #toast button{background:var(--on);color:#fff;min-height:40px}
 @media(max-height:700px){.snap{min-height:58px}#panel{gap:9px;padding-top:14px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.del{margin-top:28px;padding-top:20px;border-top:1px solid var(--btn);display:grid;gap:12px}.del>button{width:100%}div.row button{margin-left:auto;flex:none}div.row{cursor:default;display:flex;align-items:center}
