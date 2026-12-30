@@ -30,7 +30,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #floors{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px;pointer-events:none}
 #floors button{pointer-events:auto;min-height:44px;font-size:14px;border-radius:22px;padding:0 16px;background:#1d1c1bd9}
 #floors button[aria-pressed=true],.chips button[aria-pressed=true]{background:#5b4c33;color:#fff}
-#panel{background:var(--panel);border-radius:24px 24px 0 0;padding:18px 16px 14px;display:grid;gap:12px;max-height:54vh;overflow-y:auto;flex:none;grid-template-columns:minmax(0,1fr)}
+#panel{background:var(--panel);padding:2px 16px 14px;display:grid;gap:12px;max-height:54vh;overflow-y:auto;flex:none;grid-template-columns:minmax(0,1fr)}
 .find{display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:54px;border-radius:16px;background:#23211f;color:var(--dim);font-weight:500;text-align:left}
 .snap{min-height:68px;font-size:20px;border-radius:18px}
 .next{display:flex;align-items:center;gap:12px;padding:2px 4px}.next>div{flex:1}
@@ -79,7 +79,18 @@ input::placeholder,textarea::placeholder{color:#a19c93}
 .hero{display:grid;gap:14px;padding:12vh 0;text-align:center;justify-items:center}.hero img{width:110px;border-radius:26px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:#fff;color:#1b1305;border-radius:14px;padding:4px 6px 4px 16px;font-weight:600;font-size:15px;width:max-content;max-width:92vw;z-index:9;min-height:48px}
 #toast button{background:var(--on);color:#fff;min-height:40px}
-@media(max-height:700px){.snap{min-height:58px}#panel{gap:9px;padding-top:14px}}
+@media(max-height:700px){.snap{min-height:58px}#panel{gap:9px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .del{margin-top:28px;padding-top:20px;border-top:1px solid var(--btn);display:grid;gap:12px}.del>button{width:100%}div.row button{margin-left:auto;flex:none}div.row{cursor:default;display:flex;align-items:center}
+
+#zoom{position:absolute;right:8px;top:0;bottom:56px;margin:auto 0;height:min(236px,calc(100% - 64px));width:44px;display:flex;flex-direction:column;background:#1d1c1bd9;border-radius:22px;touch-action:none}
+#zoom button{flex:none;width:44px;height:44px;min-height:0;padding:0;background:none;border-radius:22px;font-size:24px;font-weight:500}
+#zoom .track{flex:1;min-height:0;position:relative;touch-action:none;cursor:pointer;border-radius:22px}
+#zoom .track::before{content:'';position:absolute;left:20px;width:4px;top:4px;bottom:4px;border-radius:2px;background:#5b4c33}
+#zoom .track i{position:absolute;left:8px;top:0;width:28px;height:28px;border-radius:50%;background:var(--gold)}
+#sheet{flex:none;background:var(--panel);border-radius:24px 24px 0 0;display:flex;flex-direction:column;overscroll-behavior:contain}
+#grab{width:100%;min-height:28px;padding:0;background:none;border-radius:24px 24px 0 0;touch-action:none;gap:10px;color:var(--dim);font-size:14px}
+#grab i{width:40px;height:5px;border-radius:3px;background:#5f5a53}#grab span{display:none}#grab[hidden]+#panel{padding-top:18px}
+#panel{overscroll-behavior:contain}
+.tuck #panel{display:none}.tuck #grab{min-height:46px;flex-direction:column;gap:5px}.tuck #grab span{display:block}

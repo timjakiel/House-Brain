@@ -1,5 +1,5 @@
 'use strict';
-const VERSION=4;
+const VERSION=5;
 // House Brain. Everything about the house lives in this phone's storage (IndexedDB), never in these files.
 {
 const $=i=>document.getElementById(i);
@@ -50,19 +50,19 @@ const roomPick=v=>{const s=el('select',{},el('option',{value:NONE},'Pick a room'
 const tel=n=>'tel:'+n.replace(/[^\d+]/g,'');
 let tt;const toast=(t,undo)=>{const e=$('toast');e.firstChild.textContent=t;e.lastChild.hidden=!undo;e.style.padding=undo?'':'11px 16px';e.lastChild.onclick=()=>{e.hidden=true;undo()};e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,undo?7000:2600)};
 // ---------- Getting around ----------
-let view={n:'home',a:null},draft=null,placing=null,filter='All';
+let tuck=false,view={n:'home',a:null},draft=null,placing=null,filter='All';
 const TABS=[['home','Home',I.home],['stuff','Stuff',I.stuff],['log','Fix-it Log',I.log],['more','More',I.more]];
 const go=(n,a=null,swap)=>{history[swap?'replaceState':'pushState']({n,a},'');show({n,a})};
-const show=v=>{if(!v||!v.n)v={n:'home',a:null};view=v;if(v.n!=='home'||!v.a||v.a.place==null)placing=null;if(v.n==='ohshit')$('toast').hidden=true;render();$('page').scrollTop=0};
+const show=v=>{if(!v||!v.n)v={n:'home',a:null};view=v;if(v.n==='home'&&v.a)tuck=false;if(v.n!=='home'||!v.a||v.a.place==null)placing=null;if(v.n==='ohshit')$('toast').hidden=true;render();$('page').scrollTop=0};
 addEventListener('popstate',e=>show(e.state||{n:'home',a:null}));
 const tab=()=>['stuff','log','more'].includes(view.n)?view.n:({item:'stuff',edit:'stuff',entry:'log',numbers:'more',yard:'more',trash:'more'})[view.n]||(view.n==='home'?'home':'');
 const render=()=>{
   if(!H){$('home').hidden=true;$('tabs').hidden=true;$('page').hidden=false;$('page').replaceChildren(welcome());return}
   const home=view.n==='home';$('home').hidden=!home;$('page').hidden=home;$('tabs').hidden=!!placing||view.n==='edit';
-  $('tabs').replaceChildren(...TABS.map(([n,t,d])=>{const b=el('button',{type:'button',on:()=>go(n)},svg(d,24,n==='home'),t);if(tab()===n)b.setAttribute('aria-current','page');return b}));
+  $('tabs').replaceChildren(...TABS.map(([n,t,d])=>{const b=el('button',{type:'button',on:()=>{if(n==='home')tuck=false;go(n)}},svg(d,24,n==='home'),t);if(tab()===n)b.setAttribute('aria-current','page');return b}));
   if(home)panel();else $('page').replaceChildren(...[(PAGES[view.n]||PAGES.stuff)(view.a)].flat(Infinity).filter(Boolean));$('floors').hidden=home&&!!(view.a&&view.a.room!=null)};
 // ---------- Home ----------
-const panel=()=>{const a=view.a||{},P=$('panel');$('shit').hidden=!!placing;
+const panel=()=>{const a=view.a||{},P=$('panel');$('shit').hidden=!!placing;if(placing)tuck=false;$('sheet').classList.toggle('tuck',tuck);$('grab').hidden=!!placing;$('grab').setAttribute('aria-expanded',!tuck);$('grab').setAttribute('aria-label',tuck?'Show the menu':'Hide the menu');
   if(placing){P.replaceChildren(el('h2',{},placing.pin?roomName(roomAt(placing.pin)):'Tap the spot on the house'),el('p',{cls:'dim'},placing.pin?'Tap again to move it.':'Spin or zoom first if you need to.'),el('div',{cls:'duo'},el('button',{type:'button',on:()=>history.back()},'Cancel'),el('button',{type:'button',cls:'main',disabled:!placing.pin,on:()=>{draft.pin=placing.pin;if(!draft.room)draft.room=roomAt(draft.pin);history.back()}},'Use this spot')));if(st.near)far();draw();return}
   if(a.room!=null){const its=H.items.filter(i=>i.room===a.room);near(a.room);
     P.replaceChildren(el('div',{cls:'top'},el('h2',{},roomName(a.room)),el('button',{type:'button',on:()=>go('home')},'Whole house')),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing saved in here yet.')),H.viewer?'':el('div',{cls:'duo'},el('button',{type:'button',cls:'main',on:()=>snap(a.room)},'Snap in here'),el('button',{type:'button',on:()=>go('room',a.room)},'Rename room')));draw();return}
@@ -71,16 +71,34 @@ const panel=()=>{const a=view.a||{},P=$('panel');$('shit').hidden=!!placing;
   if(!H.viewer)kids.push(el('button',{type:'button',cls:'main snap',on:()=>snap('')},svg(I.cam,26),'Snap & save'));
   if(n)kids.push(el('div',{cls:'next'},el('div',{},el('small',{},'Coming up'),el('b',{},n.name),el('span',{cls:dueIn(n)<=0?'due':'dim'},H.viewer&&!n.last?'No date set yet':dueText(n))),H.viewer?null:el('button',{type:'button',cls:'ghost',on:()=>done(n)},'Done')));
   P.replaceChildren(...kids);draw()};
+// Swipe the menu down for the full-screen house, up to bring it back
+const setTuck=v=>{if(v===tuck||placing)return;if(v&&view.a&&view.a.room!=null)go('home');tuck=v;panel()};
+{const S=$('sheet'),G=$('grab'),P=$('panel');let y0=null,x0=0,dy=0,t0=0,on=false;
+  const start=(x,y)=>{y0=y;x0=x;dy=0;t0=performance.now();on=false},move=y=>{dy=y-y0;S.style.transform=!tuck&&dy>0?`translateY(${dy}px)`:tuck&&dy<0?`translateY(${Math.max(-16,dy*.3)}px)`:''},
+  end=()=>{if(y0==null)return;const fast=Math.abs(dy)/Math.max(1,performance.now()-t0)>.5&&Math.abs(dy)>24;y0=null;S.style.transform='';if(!tuck&&(dy>70||fast&&dy>0))setTuck(true);else if(tuck&&(dy<-30||fast&&dy<0))setTuck(false)};
+  let slid=false;G.onpointerdown=e=>{G.setPointerCapture(e.pointerId);slid=false;start(e.clientX,e.clientY)};G.onpointermove=e=>{if(y0==null)return;move(e.clientY);if(Math.abs(dy)>8)slid=true};G.onpointerup=end;G.onpointercancel=()=>{dy=0;end()};G.onclick=()=>{if(slid){slid=false;return}setTuck(!tuck)};
+  // On the menu itself, only when its list is already at the top, so scrolling still works
+  P.addEventListener('touchstart',e=>{if(placing||e.touches.length>1||P.scrollTop>0){y0=null;return}start(e.touches[0].clientX,e.touches[0].clientY)},{passive:true});
+  P.addEventListener('touchmove',e=>{if(y0==null)return;const t=e.touches[0],a=t.clientY-y0,b=t.clientX-x0;if(!on){if(Math.abs(a)<8&&Math.abs(b)<8)return;if(a<=0||Math.abs(b)>a){y0=null;return}on=true}e.preventDefault();move(t.clientY)},{passive:false});
+  P.addEventListener('touchend',end);P.addEventListener('touchcancel',()=>{dy=0;end()})}
 $('shit').onclick=()=>go('ohshit');
 // ---------- The 3D house ----------
 const floorBtn=()=>[...$('floors').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.v));
 const setFloor=v=>{st.v=v;st.near=null;floorBtn();build()};
 $('floors').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(!placing&&view.a){go('home')}setFloor(b.dataset.v)};
+// Zoom slider: drag anywhere on it, or tap plus and minus. Pinching moves it too.
+const Z=$('zoom'),ZT=Z.children[1],ZK=ZT.firstChild;
+const zoomShow=()=>{const v=zoomAt(),h=ZT.clientHeight-28;ZK.style.transform=`translateY(${(1-v)*h}px)`;ZT.setAttribute('aria-valuenow',Math.round(v*100))};
+const zoomDrag=e=>{const b=ZT.getBoundingClientRect();zoomTo(1-(e.clientY-b.top-14)/(b.height-28));draw()};
+ZT.onpointerdown=e=>{e.preventDefault();ZT.setPointerCapture(e.pointerId);zoomDrag(e)};ZT.onpointermove=e=>{if(ZT.hasPointerCapture(e.pointerId))zoomDrag(e)};
+let zf=0;const zoomStep=k=>{cancelAnimationFrame(zf);const a=zoomAt(),b=Math.max(0,Math.min(1,a+k)),t0=performance.now(),go=t=>{const q=Math.min(1,Math.max(0,(t-t0)/180));zoomTo(a+(b-a)*q*(2-q));draw();if(q<1)zf=requestAnimationFrame(go)};if(matchMedia('(prefers-reduced-motion:reduce)').matches){zoomTo(b);draw()}else zf=requestAnimationFrame(go)};
+Z.children[0].onclick=()=>zoomStep(.15);Z.children[2].onclick=()=>zoomStep(-.15);
+ZT.onkeydown=e=>{const k={ArrowUp:.05,ArrowRight:.05,ArrowDown:-.05,ArrowLeft:-.05}[e.key];if(k){e.preventDefault();zoomTo(zoomAt()+k);draw()}};
 const near=i=>{const r=M.rooms[i];if(!r||st.near===i)return;if(st.v!==r.f){st.v=r.f;floorBtn();build()}st.near=i;cam.t=[r.x,r.y,r.f==='F'?1:-6.8];cam.d=Math.min(cam.d,34);draw()};
 const far=()=>{st.near=null;cam.az=-.45;cam.el=.95;fit()};
 let roomEls=[],spots=[];const pins=new Map();
 const setModel=()=>{M=H&&H.model||null;for(const e of roomEls)e.remove();spots=M?M.rooms.map(r=>{const o=M.objs.find(q=>q.k==='floor'&&q.f===r.f&&q.n==='Floor - '+r.n),b=o&&o.b[0];return[[r.x,r.y],...(b?[[.5,.75],[.5,.25],[.75,.5],[.3,.5],[.7,.75],[.3,.75],[.7,.25],[.3,.25]].map(([u,v])=>[b[0]+(b[3]-b[0])*u,b[1]+(b[4]-b[1])*v]):[])]}):[];roomEls=M?M.rooms.map(()=>{const e=el('div',{cls:'lab'});$('labs').append(e);return e}):[];for(const e of pins.values())e.remove();pins.clear();$('stage').style.visibility=M?'':'hidden';if(M&&gl)build()};
-place=()=>{if(!H)return;const used=[],all=placing?(placing.pin?[{id:'new',name:draft.name||'Right here',oh:false,pin:placing.pin}]:[]):H.items.filter(i=>i.pin),ids=new Set(all.map(i=>i.id)),names=rooms();
+place=()=>{if(!H)return;zoomShow();const zh=Z.offsetHeight/2,used=[[W-30,Z.offsetTop+zh,24,zh]],all=placing?(placing.pin?[{id:'new',name:draft.name||'Right here',oh:false,pin:placing.pin}]:[]):H.items.filter(i=>i.pin),ids=new Set(all.map(i=>i.id)),names=rooms();
   for(const[id,e]of pins)if(!ids.has(id)){e.remove();pins.delete(id)}
   const pr=i=>(st.near!=null&&i.room===st.near?4:0)+(dueIn(i)!=null&&dueIn(i)<=0?2:0)+(i.oh?1:0);
   for(const l of [...all].sort((a,b)=>pr(b)-pr(a))){let e=pins.get(l.id);

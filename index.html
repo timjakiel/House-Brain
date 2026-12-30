@@ -11,8 +11,8 @@
 <div id="app">
 <main id="home">
 <header><h1>House Brain</h1><button class="shit" id="shit">Oh Shit</button></header>
-<div id="stage"><canvas id="c" tabindex="0" aria-label="3D model of the house. Arrow keys turn it, plus and minus zoom."></canvas><div id="labs"></div><div id="floors"><button data-v="F" aria-pressed="true">Main</button><button data-v="B" aria-pressed="false">Basement</button><button data-v="A" aria-pressed="false">Both</button></div></div>
-<section id="panel"></section>
+<div id="stage"><canvas id="c" tabindex="0" aria-label="3D model of the house. Arrow keys turn it, plus and minus zoom."></canvas><div id="labs"></div><div id="zoom"><button type="button" aria-label="Zoom in">+</button><div class="track" role="slider" tabindex="0" aria-label="Zoom" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><i></i></div><button type="button" aria-label="Zoom out">−</button></div><div id="floors"><button data-v="F" aria-pressed="true">Main</button><button data-v="B" aria-pressed="false">Basement</button><button data-v="A" aria-pressed="false">Both</button></div></div>
+<div id="sheet"><button type="button" id="grab" aria-expanded="true" aria-controls="panel"><i></i><span>Menu</span></button><section id="panel"></section></div>
 </main>
 <main id="page" hidden></main>
 <nav id="tabs"></nav>

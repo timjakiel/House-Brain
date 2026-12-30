@@ -56,8 +56,9 @@ const shade=()=>{const r=nrm(crs([0,0,1],Ld)),u=crs(Ld,r),c=[20,15.3,st.v==='B'?
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,2048,2048);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.useProgram(Q);gl.uniformMatrix4fv(U(Q,'s'),false,SM);gl.drawArrays(gl.TRIANGLES,0,nS);gl.bindFramebuffer(gl.FRAMEBUFFER,null)};
 const proj=p=>{const v=[0,1,2,3].map(r=>VP[r]*p[0]+VP[4+r]*p[1]+VP[8+r]*p[2]+VP[12+r]);return[(v[0]/v[3]+1)*W/2,(1-v[1]/v[3])*H/2,v[3]]};
 const mat=()=>{const{b,r,u,e}=basis(),n=1,f=400,sy=0;const p=new Float32Array([F*Math.min(1,H/W)*1,0,0,0,0,F*Math.min(1,W/H),0,0,0,-sy,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0]);if(W<H){p[0]=F;p[5]=F*W/H}else{p[0]=F*H/W;p[5]=F}VP=mul(p,view(e,r,u,b))};
+let farD=90;
 const fit=()=>{cam.t=[20,15.3,st.v==='B'?-7:st.v==='A'?3:0];W=cv.clientWidth;H=cv.clientHeight;if(!W||!H)return;const hd=10,lo=H-8;
-  for(cam.d=30;cam.d<220;cam.d+=1.5){mat();let ok=true;for(const x of[0,40.3])for(const y of[0,30.7])for(const z of st.v==='F'?[-1,3.6]:st.v==='B'?[-8.4,-4]:[-8.4,LIFT+4]){const q=proj([x,y,z]);if(q[0]<8||q[0]>W-8||q[1]<hd||q[1]>lo)ok=false}if(ok)break}draw()};
+  for(cam.d=30;cam.d<220;cam.d+=1.5){mat();let ok=true;for(const x of[0,40.3])for(const y of[0,30.7])for(const z of st.v==='F'?[-1,3.6]:st.v==='B'?[-8.4,-4]:[-8.4,LIFT+4]){const q=proj([x,y,z]);if(q[0]<8||q[0]>W-8||q[1]<hd||q[1]>lo)ok=false}if(ok)break}farD=Math.min(220,cam.d*1.35);draw()};
 let req=0;const draw=()=>{if(!req)req=requestAnimationFrame(paint)};
 const paint=()=>{req=0;W=cv.clientWidth;H=cv.clientHeight;if(!W||!H||!M)return;const dp=Math.min(devicePixelRatio||1,2),w=Math.round(W*dp),h=Math.round(H*dp);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
   mat();gl.viewport(0,0,w,h);gl.clearColor(11/255,11/255,10/255,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(P);gl.uniformMatrix4fv(U(P,'m'),false,VP);gl.uniformMatrix4fv(U(P,'s'),false,SM);gl.uniform3fv(U(P,'L'),Ld);
@@ -69,6 +70,8 @@ const pt=new Map();let moved=0,pinch=null;
 const pan=(dx,dy)=>{const s=cam.d/(F*Math.min(W,H)/2),sa=Math.sin(cam.az),ca=Math.cos(cam.az),k=Math.max(.35,Math.sin(cam.el));cam.t[0]+=(-dx*ca-dy/k*sa)*s;cam.t[1]+=(dx*sa-dy/k*ca)*s;cam.t[0]=Math.max(-5,Math.min(45,cam.t[0]));cam.t[1]=Math.max(-5,Math.min(36,cam.t[1]))};
 const turn=(a,e)=>{cam.az+=a;cam.el=Math.max(.12,Math.min(1.5707,cam.el+e));};
 const zoom=k=>cam.d=Math.max(10,Math.min(220,cam.d*k));
+// The slider's far end is a bit past the whole house, set each time the view is fitted
+const zoomTo=v=>{cam.d=10*Math.pow(farD/10,1-Math.max(0,Math.min(1,v)))},zoomAt=()=>Math.max(0,Math.min(1,1-Math.log(cam.d/10)/Math.log(farD/10)));
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pt.set(e.pointerId,[e.clientX,e.clientY]);if(pt.size===1)moved=0;else moved=99;pinch=null});
 cv.addEventListener('pointermove',e=>{const p=pt.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];pt.set(e.pointerId,[e.clientX,e.clientY]);
   if(pt.size===1){moved+=Math.abs(dx)+Math.abs(dy);if(moved>6){if(e.shiftKey||e.buttons===2)pan(dx,dy);else turn(-dx*.008,dy*.008)}}
@@ -79,5 +82,5 @@ cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.0012)
 cv.addEventListener('keydown',e=>{const k={ArrowLeft:()=>turn(.12,0),ArrowRight:()=>turn(-.12,0),ArrowUp:()=>turn(0,.1),ArrowDown:()=>turn(0,-.1),'+':()=>zoom(.9),'=':()=>zoom(.9),'-':()=>zoom(1.1)}[e.key];if(k){e.preventDefault();k();draw()}});
 
 
-let seenW=0,seenH=0;new ResizeObserver(()=>{if(!M||!cv.clientWidth)return;if(cv.clientWidth!==seenW||cv.clientHeight!==seenH){seenW=cv.clientWidth;seenH=cv.clientHeight;if(!st.near)fit();else draw()}}).observe(cv);
+let seenW=0,seenH=0;new ResizeObserver(()=>{if(!M||!cv.clientWidth)return;if(cv.clientWidth!==seenW||cv.clientHeight!==seenH){seenW=cv.clientWidth;seenH=cv.clientHeight;if(st.near==null)fit();else draw()}}).observe(cv);
 cv.addEventListener('webglcontextlost',e=>e.preventDefault());
