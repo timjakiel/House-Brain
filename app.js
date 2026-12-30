@@ -1,5 +1,5 @@
 'use strict';
-const VERSION=5;
+const VERSION=6;
 // House Brain. Everything about the house lives in this phone's storage (IndexedDB), never in these files.
 {
 const $=i=>document.getElementById(i);
@@ -29,6 +29,9 @@ const roomAt=p=>{let best=1e9,size=0,k=0;M.rooms.forEach((r,i)=>{if(r.f!==p.f)re
 // ---------- Due dates ----------
 const dueIn=i=>!i.every?null:i.last?gap(iso(new Date(day(i.last).getFullYear(),day(i.last).getMonth(),day(i.last).getDate()+i.every))):-9999;
 const dueText=i=>{const d=dueIn(i);return d===-9999?'Tap Done when it’s changed':d<0?`${-d} day${d===-1?'':'s'} late`:d===0?'Due today':`Due in ${d} day${d===1?'':'s'}`};
+// A thing can be part of another thing. Parts live on that thing's page and get no dot or list row of their own.
+const parent=i=>i.part?H.items.find(q=>q.id===i.part&&q!==i):null,parts=i=>H.items.filter(q=>q.part===i.id&&q!==i);
+const top=its=>its.filter(i=>{const p=parent(i);return!p||!its.includes(p)});
 const upcoming=()=>H.items.filter(i=>i.every).sort((a,b)=>dueIn(a)-dueIn(b));
 const done=async i=>{const old=i.last,l={id:uid(),date:iso(),what:i.name+': done',cost:'',room:i.room,item:i.id};i.last=iso();H.log.unshift(l);if(await save()){render();toast(`${i.name} done. Next one ${nice(iso(new Date(Date.now()+i.every*864e5)))}`,async()=>{i.last=old;H.log=H.log.filter(q=>q!==l);await save();render()})}};
 // ---------- Search ----------
@@ -43,7 +46,7 @@ const search=q=>{const w=words(q);if(!w.length)return[];const out=[];
   const top=Math.max(0,...out.map(o=>o[0]));return out.filter(o=>o[0]>=top*.35).sort((a,b)=>b[0]-a[0]).slice(0,30).map(o=>o[1])};
 // ---------- Pieces ----------
 const row=(t,s,on,lead)=>el('button',{type:'button',cls:'row',on},lead,el('div',{},el('span',{},t),s?el('small',{},s):null),svg(I.go,18));
-const rowItem=i=>{const d=dueIn(i),s=roomName(i.room)+(d!=null&&d<8?' · '+dueText(i):i.note?' · '+i.note.replace(/\s+/g,' '):'');return row(i.name,s,()=>go('item',i.id),i.photos.length?pic(i.photos[0],'thumb'):i.oh?el('span',{cls:'dot'}):null)};
+const rowItem=(i,as)=>{const d=dueIn(i),s=as==='part'?i.note.replace(/\s+/g,' '):roomName(i.room)+(d!=null&&d<8?' · '+dueText(i):i.note?' · '+i.note.replace(/\s+/g,' '):'');return row(i.name,s,()=>go('item',i.id),i.photos.length?pic(i.photos[0],'thumb'):i.oh?el('span',{cls:'dot'}):null)};
 const back=()=>el('button',{type:'button',cls:'back',on:()=>history.back()},svg(I.back,20),'Back');
 const field=(t,e)=>el('label',{},t,e);
 const roomPick=v=>{const s=el('select',{},el('option',{value:NONE},'Pick a room'),rooms().map(r=>el('option',{value:r.i},r.n+(r.f==='B'&&!/basement/i.test(r.n)?', basement':''))),el('option',{value:YARD},'Yard'));s.value=v||NONE;return s};
@@ -64,7 +67,7 @@ const render=()=>{
 // ---------- Home ----------
 const panel=()=>{const a=view.a||{},P=$('panel');$('shit').hidden=!!placing;if(placing)tuck=false;$('sheet').classList.toggle('tuck',tuck);$('grab').hidden=!!placing;$('grab').setAttribute('aria-expanded',!tuck);$('grab').setAttribute('aria-label',tuck?'Show the menu':'Hide the menu');
   if(placing){P.replaceChildren(el('h2',{},placing.pin?roomName(roomAt(placing.pin)):'Tap the spot on the house'),el('p',{cls:'dim'},placing.pin?'Tap again to move it.':'Spin or zoom first if you need to.'),el('div',{cls:'duo'},el('button',{type:'button',on:()=>history.back()},'Cancel'),el('button',{type:'button',cls:'main',disabled:!placing.pin,on:()=>{draft.pin=placing.pin;if(!draft.room)draft.room=roomAt(draft.pin);history.back()}},'Use this spot')));if(st.near)far();draw();return}
-  if(a.room!=null){const its=H.items.filter(i=>i.room===a.room);near(a.room);
+  if(a.room!=null){const its=top(H.items.filter(i=>i.room===a.room));near(a.room);
     P.replaceChildren(el('div',{cls:'top'},el('h2',{},roomName(a.room)),el('button',{type:'button',on:()=>go('home')},'Whole house')),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing saved in here yet.')),H.viewer?'':el('div',{cls:'duo'},el('button',{type:'button',cls:'main',on:()=>snap(a.room)},'Snap in here'),el('button',{type:'button',on:()=>go('room',a.room)},'Rename room')));draw();return}
   if(st.near)far();
   const n=upcoming()[0],kids=[el('button',{type:'button',cls:'find',on:()=>{go('ask');$('q').focus()}},svg(I.find),'What filter does the furnace take?')];
@@ -98,7 +101,7 @@ const near=i=>{const r=M.rooms[i];if(!r||st.near===i)return;if(st.v!==r.f){st.v=
 const far=()=>{st.near=null;cam.az=-.45;cam.el=.95;fit()};
 let roomEls=[],spots=[];const pins=new Map();
 const setModel=()=>{M=H&&H.model||null;for(const e of roomEls)e.remove();spots=M?M.rooms.map(r=>{const o=M.objs.find(q=>q.k==='floor'&&q.f===r.f&&q.n==='Floor - '+r.n),b=o&&o.b[0];return[[r.x,r.y],...(b?[[.5,.75],[.5,.25],[.75,.5],[.3,.5],[.7,.75],[.3,.75],[.7,.25],[.3,.25]].map(([u,v])=>[b[0]+(b[3]-b[0])*u,b[1]+(b[4]-b[1])*v]):[])]}):[];roomEls=M?M.rooms.map(()=>{const e=el('div',{cls:'lab'});$('labs').append(e);return e}):[];for(const e of pins.values())e.remove();pins.clear();$('stage').style.visibility=M?'':'hidden';if(M&&gl)build()};
-place=()=>{if(!H)return;zoomShow();const zh=Z.offsetHeight/2,used=[[W-30,Z.offsetTop+zh,24,zh]],all=placing?(placing.pin?[{id:'new',name:draft.name||'Right here',oh:false,pin:placing.pin}]:[]):H.items.filter(i=>i.pin),ids=new Set(all.map(i=>i.id)),names=rooms();
+place=()=>{if(!H)return;zoomShow();const zh=Z.offsetHeight/2,used=[[W-30,Z.offsetTop+zh,24,zh]],all=placing?(placing.pin?[{id:'new',name:draft.name||'Right here',oh:false,pin:placing.pin}]:[]):H.items.filter(i=>i.pin&&!parent(i)),ids=new Set(all.map(i=>i.id)),names=rooms();
   for(const[id,e]of pins)if(!ids.has(id)){e.remove();pins.delete(id)}
   const pr=i=>(st.near!=null&&i.room===st.near?4:0)+(dueIn(i)!=null&&dueIn(i)<=0?2:0)+(i.oh?1:0);
   for(const l of [...all].sort((a,b)=>pr(b)-pr(a))){let e=pins.get(l.id);
@@ -119,7 +122,7 @@ tap=(x,y)=>{const h=hit(x,y,true);if(!h)return;const f=st.v==='A'?(h[2]>LIFT-2?'
   if(placing){placing.pin=p;panel();return}const r=roomAt(p);if(view.a&&view.a.room===r)return;go('home',{room:r},!!(view.a&&view.a.room!=null))};
 cv.addEventListener('webglcontextrestored',()=>{if(!draft)location.reload()});
 // ---------- Adding and editing ----------
-const blank=o=>({id:uid(),name:'',room:'',note:'',tags:'',guide:'',links:[],oh:false,photos:[],pin:null,every:0,last:'',...o});
+const blank=o=>({id:uid(),name:'',room:'',note:'',tags:'',guide:'',part:'',links:[],oh:false,photos:[],pin:null,every:0,last:'',...o});
 const snap=room=>{pick().then(async fs=>{if(!fs.length)return;draft=blank({room});draft.isNew=true;go('edit');toast('Saving the photo');draft.photos=await addPhotos(fs);$('toast').hidden=true;if(view.n==='edit')render()})};
 const copy=i=>({...i,links:(i.links||[]).map(l=>({...l})),photos:[...i.photos],pin:i.pin&&{...i.pin}});
 const editPage=()=>{const d=draft;if(!d){return[el('div',{cls:'top'},back()),el('p',{},'That edit was closed.')]}
@@ -127,12 +130,14 @@ const editPage=()=>{const d=draft;if(!d){return[el('div',{cls:'top'},back()),el(
   const rm=roomPick(d.room);rm.onchange=()=>d.room=rm.value;
   const oh=el('input',{type:'checkbox'});oh.checked=d.oh;oh.onchange=()=>d.oh=oh.checked;
   const ev=el('select',{},[[0,'No reminder'],[30,'Every 30 days'],[60,'Every 2 months'],[90,'Every 3 months'],[180,'Every 6 months'],[365,'Once a year']].map(([v,t])=>el('option',{value:String(v)},t)));ev.value=String(d.every||0);const lastF=field('Last done',(()=>{const e=T('last','',{type:'date'});return e})());lastF.hidden=!d.every;ev.onchange=()=>{d.every=+ev.value;lastF.hidden=!d.every};
+  const bigs=H.items.filter(q=>q.id!==d.id&&!parent(q)).sort((a,b)=>a.name.localeCompare(b.name)),ps=el('select',{},el('option',{value:''},'Its own thing'),bigs.map(q=>el('option',{value:q.id},q.name)));ps.value=d.part||'';if(ps.selectedIndex<0)ps.value='';ps.onchange=()=>{d.part=ps.value;const u=bigs.find(q=>q.id===d.part);if(u)d.room=u.room;render()};
+  const pf=bigs.length&&!parts(d).length?field('Part of',ps):null;
   const err=el('p',{cls:'bad',role:'alert'});
   const ok=async()=>{d.name=d.name.trim();d.note=d.note.trim();if(!d.name){err.textContent='Give it a name first.';return}const isNew=d.isNew;delete d.isNew;const at=H.items.findIndex(i=>i.id===d.id),old=at<0?null:H.items[at];if(old)H.items[at]=d;else H.items.unshift(d);if(await save()){if(old)for(const p of old.photos)if(!d.photos.includes(p))tx('photos','readwrite',t=>t.objectStore('photos').delete(p)).catch(()=>{});draft=null;toast('Saved '+d.name);if(isNew)go('item',d.id,true);else history.back()}else{if(old)H.items[at]=old;else H.items=H.items.filter(i=>i!==d);d.isNew=isNew}};
   return[el('div',{cls:'top'},el('button',{type:'button',cls:'back',on:()=>{draft=null;history.back()}},'Cancel'),el('button',{type:'button',cls:'main',on:ok},'Save')),el('h1',{},d.isNew?'New thing':'Edit'),err,
    el('div',{cls:'edits'},d.photos.map(p=>el('div',{},pic(p,'','Photo'),el('button',{type:'button','aria-label':'Remove photo',on:()=>{d.photos=d.photos.filter(q=>q!==p);render()}},'×'))),el('button',{type:'button',on:async()=>{const n=await addPhotos(await pick());if(draft===d){d.photos.push(...n);render()}}},'Add photo')),
-   field('What is it?',T('name','Fridge')),field('Where is it?',rm),
-   el('button',{type:'button',on:()=>{if(!M)return;placing={pin:d.pin};if(d.pin&&st.v!=='A'&&st.v!==d.pin.f){st.v=d.pin.f;floorBtn();build()}history.pushState({n:'home',a:{place:1}},'');view={n:'home',a:{place:1}};render()}},d.pin?'Move its pin on the house':'Pin it on the house'),
+   field('What is it?',T('name','Fridge')),field('Where is it?',rm),pf,
+   d.part?null:el('button',{type:'button',on:()=>{if(!M)return;placing={pin:d.pin};if(d.pin&&st.v!=='A'&&st.v!==d.pin.f){st.v=d.pin.f;floorBtn();build()}history.pushState({n:'home',a:{place:1}},'');view={n:'home',a:{place:1}};render()}},d.pin?'Move its pin on the house':'Pin it on the house'),
    field('Notes',T('note','Model number, size, color, which way it turns',{area:1,max:2000})),field('Manual web link',(()=>{const e=el('input',{type:'url',inputmode:'url',autocomplete:'off',maxlength:'600',placeholder:'https://'});e.value=d.links[0]?d.links[0].u:'';e.onchange=()=>{const u=e.value.trim();if(!u)d.links.shift();else if(!/^https:\/\//.test(u)){toast('The link has to start with https://');return}else if(d.links[0])d.links[0].u=u;else d.links.push({t:'Open the manual',u})};return e})()),field('Other words you might search for',T('tags','icebox, freezer, Whirlpool')),
    el('label',{cls:'tick'},oh,'Emergency thing, show it on Oh Shit'),field('Remind me',ev),lastF,d.isNew?null:(()=>{const w=el('div',{cls:'del'}),ask=()=>w.replaceChildren(el('button',{type:'button',cls:'bad',on:()=>{w.replaceChildren(el('p',{},'Delete '+(d.name.trim()||'this')+'?'),el('div',{cls:'duo'},el('button',{type:'button',on:ask},'Keep it'),el('button',{type:'button',cls:'bad',on:drop(d.id)},'Delete it')));w.scrollIntoView({block:'end'})}},'Delete'));ask();return w})()]};
 // Deleted things wait in H.trash, newest first, so any of the last 30 can come back
@@ -141,12 +146,12 @@ const drop=id=>async()=>{const i=H.items.find(q=>q.id===id);if(!i)return;const o
 // ---------- Pages ----------
 const PAGES={
   ask:()=>{const out=el('div',{cls:'rows'}),q=el('input',{id:'q',type:'search',placeholder:'What filter does the furnace take?','aria-label':'Search the house',autocomplete:'off',enterkeyhint:'search'});q.value=view.q||'';const run=()=>{view.q=q.value;const r=search(q.value);out.replaceChildren(...(r.length?r:[el('p',{cls:'empty'},words(q.value).length?'Nothing saved matches that. Try one word, like “filter”.':'Try “filter”, “water shutoff” or “dryer breaker”.')]))};q.oninput=run;q.onkeydown=e=>{if(e.key==='Enter')q.blur()};run();return[el('div',{cls:'top'},back()),q,out]},
-  stuff:()=>{const rs=[...new Set(H.items.map(i=>i.room))],opts=['All','Emergency',...rooms().filter(r=>rs.includes(r.i)).map(r=>r.i),...(rs.includes(YARD)?[YARD]:[])];if(!opts.includes(filter))filter='All';const its=H.items.filter(i=>filter==='All'||(filter==='Emergency'?i.oh:i.room===filter)).sort((a,b)=>a.name.localeCompare(b.name));
+  stuff:()=>{const rs=[...new Set(H.items.map(i=>i.room))],opts=['All','Emergency',...rooms().filter(r=>rs.includes(r.i)).map(r=>r.i),...(rs.includes(YARD)?[YARD]:[])];if(!opts.includes(filter))filter='All';const its=top(H.items.filter(i=>filter==='All'||(filter==='Emergency'?i.oh:i.room===filter))).sort((a,b)=>a.name.localeCompare(b.name));
     return[el('div',{cls:'top'},el('h1',{},'Stuff'),H.viewer?null:el('button',{type:'button',cls:'main',on:()=>{draft=blank({});draft.isNew=true;go('edit')}},'Add')),el('div',{cls:'chips'},opts.map(o=>{const b=el('button',{type:'button',on:()=>{filter=o;render()}},o==='All'||o==='Emergency'?o:roomName(o));b.setAttribute('aria-pressed',o===filter);return b})),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing here yet.'))]},
-  item:id=>{const i=H.items.find(q=>q.id===id);if(!i)return[el('div',{cls:'top'},back()),el('p',{},'That one’s been deleted.')];const logs=H.log.filter(l=>l.item===id);
-    return[el('div',{cls:'top'},back(),H.viewer?null:el('button',{type:'button',on:()=>{draft=copy(i);go('edit')}},'Edit')),el('div',{},el('h1',{},i.name),el('p',{cls:'dim'},roomName(i.room)+(i.oh?' · Emergency':''))),i.photos.length?el('div',{cls:'photos'},i.photos.map(p=>pic(p,'',i.name))):null,i.note?el('p',{cls:'note'},i.note):el('p',{cls:'empty'},'No notes yet.'),i.guide?el('details',{cls:'guide'},el('summary',{},'How to look after it'),el('p',{cls:'note'},i.guide)):null,(i.links||[]).map(l=>el('a',{cls:'btn',href:l.u,target:'_blank',rel:'noopener'},l.t)),(i.links||[]).length?el('p',{cls:'dim'},'Manuals open on the web, so they need a signal.'):null,
-     i.every?el('div',{cls:'next'},el('div',{},el('small',{},`Every ${i.every} days`+(i.last?', last done '+nice(i.last):'')),el('b',{cls:dueIn(i)<=0?'due':''},H.viewer&&!i.last?'No date set yet':dueText(i))),H.viewer?null:el('button',{type:'button',cls:'ghost',on:()=>done(i)},'Done')):null,
-     i.pin&&M?el('button',{type:'button',on:()=>{st.near=null;go('home',{room:i.room===YARD||!i.room?roomAt(i.pin):i.room})}},'Show it on the house'):null,/breaker panel/i.test(i.name)?el('button',{type:'button',on:()=>go('breakers')},'Open the breaker map'):null,
+  item:id=>{const i=H.items.find(q=>q.id===id);if(!i)return[el('div',{cls:'top'},back()),el('p',{},'That one’s been deleted.')];const up=parent(i),kids=parts(i),logs=H.log.filter(l=>l.item===id||kids.some(k=>k.id===l.item)),spot=up&&up.pin?up:i,due=i=>i.every?el('div',{cls:'next'},el('div',{},el('small',{},`Every ${i.every} days`+(i.last?', last done '+nice(i.last):'')),el('b',{cls:dueIn(i)<=0?'due':''},H.viewer&&!i.last?'No date set yet':dueText(i))),H.viewer?null:el('button',{type:'button',cls:'ghost',on:()=>done(i)},'Done')):null;
+    return[el('div',{cls:'top'},back(),H.viewer?null:el('button',{type:'button',on:()=>{draft=copy(i);go('edit')}},'Edit')),el('div',{},el('h1',{},i.name),el('p',{cls:'dim'},roomName(i.room)+(i.oh?' · Emergency':''))),up?el('button',{type:'button',cls:'up',on:()=>go('item',up.id)},'Part of '+up.name,svg(I.go,18)):null,i.photos.length?el('div',{cls:'photos'},i.photos.map(p=>pic(p,'',i.name))):null,i.note?el('p',{cls:'note'},i.note):el('p',{cls:'empty'},'No notes yet.'),i.guide?el('details',{cls:'guide'},el('summary',{},'How to look after it'),el('p',{cls:'note'},i.guide)):null,(i.links||[]).map(l=>el('a',{cls:'btn',href:l.u,target:'_blank',rel:'noopener'},l.t)),(i.links||[]).length?el('p',{cls:'dim'},'Manuals open on the web, so they need a signal.'):null,
+     due(i),kids.length||!H.viewer&&!up?el('div',{cls:'parts'},kids.length?el('h2',{},'Parts'):null,kids.map(k=>[el('div',{cls:'rows'},rowItem(k,'part')),due(k)]).flat(),H.viewer||up?null:el('button',{type:'button',on:()=>{draft=blank({room:i.room,part:i.id});draft.isNew=true;go('edit')}},'Add a part')):null,
+     spot.pin&&M?el('button',{type:'button',on:()=>{st.near=null;go('home',{room:spot.room===YARD||!spot.room?roomAt(spot.pin):spot.room})}},up?'Show '+up.name+' on the house':'Show it on the house'):null,/breaker panel/i.test(i.name)?el('button',{type:'button',on:()=>go('breakers')},'Open the breaker map'):null,
      logs.length?el('div',{cls:'rows'},el('h2',{},'History'),logs.map(l=>row(l.what,nice(l.date),()=>go('entry',l.id)))):null]},
   edit:editPage,
   ohshit:()=>{const gasNo=H.numbers.find(n=>/gas/i.test(n.name)),rank=i=>/whole|main/i.test(i.name)?0:/breaker/i.test(i.name)?1:/gas/i.test(i.name)?9:5,its=H.items.filter(i=>i.oh).sort((a,b)=>rank(a)-rank(b));
@@ -164,7 +169,7 @@ const PAGES={
     H.viewer?el('p',{cls:'dim'},'This is a look-up copy from '+nice(iso(new Date(H.updated)))+'. To update it, open the newer file you were sent.'):el('div',{cls:'rows'},el('h2',{},'Copies'),row('Send a look-up copy','Everything, but she can’t change it',()=>send(true)),row('Back up everything',H.backed?'Last backup '+nice(H.backed):'Never backed up',()=>send(false))),
     el('div',{cls:'rows'},row('Open a file','A house file or an add-on file',()=>openFile()),H.viewer?null:row('Recently deleted',(H.trash||[]).length?H.trash.length+' you can put back':'Nothing in here',()=>go('trash'))),el('p',{cls:'dim'},'House Brain version '+VERSION)],
   trash:()=>[el('div',{cls:'top'},back()),el('h1',{},'Recently deleted'),H.viewer||!(H.trash||[]).length?el('p',{cls:'empty'},'Nothing in here.'):el('div',{cls:'rows'},H.trash.map(t=>el('div',{cls:'row'},t.item.photos.length?pic(t.item.photos[0],'thumb'):null,el('div',{},el('span',{},t.item.name),el('small',{},'Deleted '+nice(t.at))),el('button',{type:'button',on:()=>putBack(t)},'Put back'))))],
-  yard:()=>{const its=H.items.filter(i=>i.room===YARD);return[el('div',{cls:'top'},back(),H.viewer?null:el('button',{type:'button',cls:'main',on:()=>{draft=blank({room:YARD});draft.isNew=true;go('edit')}},'Add')),el('h1',{},'Yard'),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing out here yet. Good spot for plants, mower parts and when you last fed the hydrangeas.'))]},
+  yard:()=>{const its=top(H.items.filter(i=>i.room===YARD));return[el('div',{cls:'top'},back(),H.viewer?null:el('button',{type:'button',cls:'main',on:()=>{draft=blank({room:YARD});draft.isNew=true;go('edit')}},'Add')),el('h1',{},'Yard'),el('div',{cls:'rows'},its.length?its.map(rowItem):el('p',{cls:'empty'},'Nothing out here yet. Good spot for plants, mower parts and when you last fed the hydrangeas.'))]},
   numbers:()=>H.viewer?PAGES.ohshit():[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:()=>go('number','new')},'Add')),el('h1',{},'Emergency numbers'),el('div',{cls:'rows'},H.numbers.map(n=>row(n.name,n.num+(n.note?' · '+n.note:''),()=>go('number',n.id))))],
   number:id=>{const isNew=id==='new',n=isNew?{id:uid(),name:'',num:'',note:''}:H.numbers.find(q=>q.id===id);if(!n||H.viewer)return[back()];const f=['name','num','note'].map((k,i)=>{const e=el('input',{autocomplete:'off',maxlength:'80',type:i===1?'tel':'text',placeholder:['Plumber','716-555-0100','Open 24 hours'][i]});e.value=n[k];return e});return[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:async()=>{const o={...n};if(!f[0].value.trim()||!f[1].value.trim()){toast('It needs a name and a number.');return}['name','num','note'].forEach((k,i)=>n[k]=f[i].value.trim());if(isNew)H.numbers.push(n);if(await save())history.back();else{Object.assign(n,o);if(isNew)H.numbers.pop()}}},'Save')),el('h1',{},isNew?'New number':'Edit number'),field('Who',f[0]),field('Number',f[1]),field('Note',f[2]),isNew?null:el('button',{type:'button',cls:'bad',on:async()=>{const old=H.numbers;H.numbers=old.filter(q=>q!==n);if(await save())history.back();else H.numbers=old}},'Delete')]},
   room:i=>{const t=el('input',{autocomplete:'off',maxlength:'30'});t.value=roomName(i);return[el('div',{cls:'top'},back(),el('button',{type:'button',cls:'main',on:async()=>{const v=t.value.trim(),o=H.roomNames[i];if(!v)return;H.roomNames[i]=v;if(await save())history.back();else H.roomNames[i]=o}},'Save')),el('h1',{},'Rename room'),field('Room name',t)]}
@@ -178,7 +183,7 @@ const hand=async f=>{let ok=false;if(navigator.canShare&&navigator.canShare({fil
   if(!f.viewer){const at=H.updated;H.backed=iso();await save();ready=null}$('toast').hidden=true;render()};
 const str=(v,n=3000)=>typeof v==='string'?v.slice(0,n):'',num=v=>Number.isFinite(v)?v:0,date=v=>/^\d{4}-\d\d-\d\d$/.test(v)?v:'';
 const links=a=>(Array.isArray(a)?a:[]).filter(l=>l&&/^https:\/\//.test(l.u)).slice(0,6).map(l=>({t:str(l.t,80)||'Manual',u:l.u.slice(0,600)}));
-const clean=(i,ph)=>({id:str(i.id,40)||uid(),name:str(i.name,120)||'No name',room:str(i.room,10),note:str(i.note),tags:str(i.tags,300),guide:str(i.guide,6000),links:links(i.links),oh:!!i.oh,photos:(Array.isArray(i.photos)?i.photos:[]).filter(p=>typeof ph[p]==='string'),pin:i.pin&&['F','B'].includes(i.pin.f)?{f:i.pin.f,x:num(i.pin.x),y:num(i.pin.y),z:num(i.pin.z)}:null,every:num(i.every),last:date(i.last)});
+const clean=(i,ph)=>({id:str(i.id,40)||uid(),name:str(i.name,120)||'No name',room:str(i.room,10),note:str(i.note),tags:str(i.tags,300),guide:str(i.guide,6000),part:i.part===undefined?undefined:str(i.part,40),links:links(i.links),oh:!!i.oh,photos:(Array.isArray(i.photos)?i.photos:[]).filter(p=>typeof ph[p]==='string'),pin:i.pin&&['F','B'].includes(i.pin.f)?{f:i.pin.f,x:num(i.pin.x),y:num(i.pin.y),z:num(i.pin.z)}:null,every:num(i.every),last:date(i.last)});
 // An add-on file only adds to what's on the phone: manuals for things already saved, and new things
 const addOn=async d=>{const old=JSON.stringify(H);let n=0;for(const a of Array.isArray(d.items)?d.items:[]){const i=H.items.find(q=>q.id===a.id)||H.items.find(q=>q.name.toLowerCase()===str(a.name,120).toLowerCase());if(!i)continue;if(a.guide)i.guide=str(a.guide,6000);const have=i.links||[];i.links=[...have,...links(a.links).filter(l=>!have.some(q=>q.u===l.u))];n++}
   // Things to bring back, only if they're missing
@@ -193,17 +198,19 @@ const load=async d=>{if(!d||d.app!=='house-brain'||!Array.isArray(d.items))throw
   for(const[k,v]of Object.entries(d.roomNames||{}))n.roomNames[k]=str(v,30);
   const bytes=[];for(const i of [...n.items,...n.trash.map(t=>t.item)])for(const p of i.photos)bytes.push([p,unb64(ph[p])]);
   await tx(['kv','photos'],'readwrite',t=>{const s=t.objectStore('photos');s.clear();for(const[p,b]of bytes)s.put(b,p);t.objectStore('kv').put(n,'house')});
-  for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();H=n;draft=null;ready=null;st.near=null;history.replaceState({n:'home',a:null},'');view={n:'home',a:null};render();setModel();render()};
+  for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();H=n;draft=null;ready=null;tidy();st.near=null;history.replaceState({n:'home',a:null},'');view={n:'home',a:null};render();setModel();render()};
 const openFile=()=>{const p=$('open');p.value='';p.onchange=async()=>{const f=p.files[0];if(!f)return;let d;try{d=JSON.parse(await f.text())}catch(e){toast('That isn’t a House Brain file.');return}
   if(d&&d.app==='house-brain-update'){if(H)addOn(d);else toast('Load your house file first, then this one.');return}
   const run=async()=>{try{await load(d);toast('Your house is loaded.')}catch(e){toast(e.message==='no'?'That isn’t a House Brain file.':'It didn’t load. Your phone may be out of space.')}};
   if(!H)return run();$('page').hidden=false;$('home').hidden=true;$('page').replaceChildren(el('h1',{},'Replace what’s on this phone?'),el('p',{},`This phone has ${H.items.length} things saved. The file has ${Array.isArray(d.items)?d.items.length:0}. Opening it swaps yours out for good, so back up first if you’re not sure.`),el('div',{cls:'duo'},el('button',{type:'button',on:render},'Keep mine'),el('button',{type:'button',cls:'main',on:run},'Replace it')))};p.click()};
 const welcome=()=>{const app=matchMedia('(display-mode: standalone)').matches||navigator.standalone;return el('div',{cls:'hero'},el('img',{src:'icon-192.png',alt:''}),el('h1',{},'House Brain'),app?el('p',{cls:'dim'},'Open the house file you were sent. It stays on this phone.'):el('p',{cls:'dim'},'First, add this to your Home Screen: tap Share, then Add to Home Screen. Then open it from there and load your house file.'),el('button',{type:'button',cls:app?'main':'ghost',on:openFile},'Open a house file'))};
 // ---------- Start ----------
+// Version 6 tucks the furnace filter under the furnace, once. After that it stays wherever you put it.
+const tidy=()=>{if(!H)return;const f=H.items.find(i=>/^furnace filter$/i.test(i.name)&&i.part===undefined),p=f&&H.items.find(i=>/^furnace$/i.test(i.name)&&!i.part);if(p){f.part=p.id;save()}};
 (async()=>{history.replaceState({n:'home',a:null},'');
   try{H=await tx('kv','readonly',t=>t.objectStore('kv').get('house'))||null}catch(e){}
   if(document.documentElement.dataset.preview){try{const d=await(await fetch('house.json',{cache:'no-store'})).json();if(!H||H.seed!==d.seed){await load(d);return}}catch(e){}}
-  render();setModel();if(H)render();
+  tidy();render();setModel();if(H)render();
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if('serviceWorker'in navigator&&!document.documentElement.dataset.preview){const had=navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!draft&&view.n==='home')location.reload()});navigator.serviceWorker.register('sw.js').catch(()=>{})}})();
 }

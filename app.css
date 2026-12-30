@@ -94,3 +94,4 @@ input::placeholder,textarea::placeholder{color:#a19c93}
 #grab i{width:40px;height:5px;border-radius:3px;background:#5f5a53}#grab span{display:none}#grab[hidden]+#panel{padding-top:18px}
 #panel{overscroll-behavior:contain}
 .tuck #panel{display:none}.tuck #grab{min-height:46px;flex-direction:column;gap:5px}.tuck #grab span{display:block}
+.parts{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.parts .row{border-bottom:0}.up{justify-self:start;color:var(--gold)}
